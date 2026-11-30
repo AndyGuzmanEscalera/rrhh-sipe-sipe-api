@@ -45,10 +45,10 @@ class AttendanceRepository:
         La identidad es el CI: los vínculos y los UUID históricos no intervienen.
         """
         document=(document_number or '').strip()
-        devices=set()
-        if document:
-            devices=set(self.db.scalars(select(Record.device_id).where(
-                Record.biometric_user_id == document, Record.date.between(start, end)).distinct()))
+        if not document:
+            raise ValueError('The official has no institutional CI')
+        devices=set(self.db.scalars(select(Record.device_id).where(
+            Record.biometric_user_id == document, Record.date.between(start, end)).distinct()))
         if not devices:
             return devices, {}
         complete = {}
@@ -89,14 +89,15 @@ class AttendanceRepository:
         """Cobertura del dia segun las marcaciones del CI.
 
         Los vínculos y los UUID históricos no intervienen en la cobertura.
+        Sin marcaciones del CI ese dia no hay dispositivo que exigir.
         """
         document=(document_number or '').strip()
-        devices=set()
-        if document:
-            devices=set(self.db.scalars(select(Record.device_id).where(
-                Record.biometric_user_id == document, Record.date==day).distinct()))
+        if not document:
+            raise ValueError('The official has no institutional CI')
+        devices=set(self.db.scalars(select(Record.device_id).where(
+            Record.biometric_user_id == document, Record.date==day).distinct()))
         if not devices:
-            return None,('biometric_employee_link',)
+            return None,()
         complete=set(self.db.scalars(select(Coverage.device_id).where(Coverage.device_id.in_(devices),
             Coverage.date==day, Coverage.status=='COMPLETE')))
         return (True,()) if day<today and devices<=complete else (None,('biometric_coverage',))

@@ -50,7 +50,7 @@ def test_range_reads_only_persisted_raw_and_reuses_evaluator(client, db, monkeyp
     assert db.scalars(select(Sync)).all() == []
 
 
-def test_empty_current_month_without_link(client):
+def test_empty_current_month_without_marks(client):
     today = date.today()
     month = today.replace(day=1)
     response = client.get(ROUTE, params={'date_from': month, 'date_to': today})
@@ -61,7 +61,8 @@ def test_empty_current_month_without_link(client):
     assert len(report['days']) == today.day
     assert report['summary']['total_records'] == 0
     assert all(row['status'] == 'NO_DATA' for row in report['days'])
-    assert 'biometric_employee_link' in report['pending_configuration']
+    # Sin marcaciones del CI no se exige vinculo ni cobertura de dispositivos.
+    assert 'biometric_employee_link' not in report['pending_configuration']
 
 
 @pytest.mark.parametrize('params', [

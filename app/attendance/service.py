@@ -80,7 +80,7 @@ class AttendanceService:
                 covered=bool(devices) and day<today and devices<=complete.get(day,set())
                 result=evaluate_day(employee_id,day,schedule,parameters,by_day.get(day,()),covered,self.now_fn())
                 # Keep all institutionally pending decisions, including exit policy.
-                requirements=() if covered else ('biometric_coverage' if devices else 'biometric_employee_link',)
+                requirements=() if covered else (('biometric_coverage',) if devices else ())
                 all_issues=tuple(dict.fromkeys((*result.pending_configuration,*issues,*requirements)))
                 result=result.model_copy(update={'pending_configuration':all_issues,
                     'parameters_snapshot':parameters,'parameters_revision_id':revision.id if revision else None})
@@ -159,7 +159,7 @@ class AttendanceService:
             values, revision = parameters.get(day, (None, None))
             covered = bool(devices) and day < today and devices <= complete.get(day, set())
             result = evaluate_day(employee_id, day, schedule, values, marks.get(day, ()), covered, now)
-            requirements = () if covered else ('biometric_coverage' if devices else 'biometric_employee_link',)
+            requirements = () if covered else (('biometric_coverage',) if devices else ())
             all_issues = tuple(dict.fromkeys((*result.pending_configuration, *issues, *requirements)))
             pending.update(dict.fromkeys(all_issues))
             days.append(result.model_copy(update={'pending_configuration': all_issues,
