@@ -125,7 +125,8 @@ def test_document_lookup_is_idempotent_on_second_report(client, db):
     assert db.scalar(select(func.count()).select_from(EmployeeLink)) == 0
 
 
-def test_employee_without_document_or_marks_stays_unlinked(client, db):
+def test_employee_without_document_reports_the_problem_without_alternative_search(client, db):
+    """Sin CI no hay busqueda alternativa: el informe lo informa con claridad."""
     class NoDocument(FakeCorrespondencia):
         def get_employee(self, employee_id):
             return Employee(id=employee_id, first_name='Sin', last_name='CI', document_number=None)
@@ -136,9 +137,9 @@ def test_employee_without_document_or_marks_stays_unlinked(client, db):
     finally:
         app.dependency_overrides[make_client] = FakeCorrespondencia
 
-    assert response.status_code == 200, response.text
+    assert response.status_code == 422, response.text
+    assert response.json()['detail']['code'] == 'biometric_document_number_required'
     assert db.scalar(select(func.count()).select_from(EmployeeLink)) == 0
-    assert 'biometric_employee_link' in response.json()['pending_configuration']
 
 
 def test_make_client_prefers_request_bearer(monkeypatch):

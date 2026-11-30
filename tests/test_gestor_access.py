@@ -19,7 +19,8 @@ def upstream(*,roles=None,permissions=None,active=True,code=200,timeout=False,ex
             return httpx.Response(200,json={'id':str(ACTOR),'username':'fixture','is_active':active,
                 'roles':['MANAGER'] if roles is None else roles,'permissions':permissions or [],**(extra or {})})
         if request.url.path.endswith(str(EMPLOYEE)):
-            return httpx.Response(200,json={'id':str(EMPLOYEE),'first_name':'Fixture','last_name':'Only'})
+            return httpx.Response(200,json={'id':str(EMPLOYEE),'first_name':'Fixture','last_name':'Only',
+                'document_number':'007'})
         return httpx.Response(200,json={'items':[],'page':1,'total_pages':0,'page_size':20,'total':0})
     app.dependency_overrides.pop(get_actor,None)
     app.dependency_overrides[make_client]=lambda:CorrespondenciaClient(
