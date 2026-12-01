@@ -102,15 +102,7 @@ def generate(payload:GenerateInput,db=Depends(get_db),actor=Depends(require_perm
 # Calendario institucional (jornadas especiales por fecha)
 # --------------------------------------------------------------------------
 
-class SpecialScheduleInput(BaseModel):
-    date:date
-    reason:str=Field(min_length=1,max_length=300)
-    shift_type:str='single'
-    entry_time:time
-    exit_time:time
-    second_entry_time:time|None=None
-    second_exit_time:time|None=None
-    is_active:bool=True
+SpecialScheduleInput = special_schedules.SpecialScheduleInput
 
 
 class SpecialScheduleState(BaseModel):

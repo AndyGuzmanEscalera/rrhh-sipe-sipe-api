@@ -231,9 +231,11 @@ def _absence_seconds(expected_intervals, presence_intervals):
     return total
 
 
-def evaluate_day(employee_id, day, schedule, parameters, records, coverage=None, now=None):
+def evaluate_day(employee_id, day, schedule, parameters, records, coverage=None, now=None, allow_span=False):
     marks = tuple(sorted(records, key=lambda mark: (mark.timestamp, mark.record_id)))
-    if any(mark.funcionario_id != employee_id or mark.timestamp.date() != day for mark in marks):
+    if any(mark.funcionario_id != employee_id for mark in marks):
+        raise ValueError("Records must belong to the evaluated employee")
+    if not allow_span and any(mark.timestamp.date() != day for mark in marks):
         raise ValueError("Records must belong to the evaluated employee and local day")
     if len({mark.record_id for mark in marks}) != len(marks):
         raise ValueError("Repeated input record identity")

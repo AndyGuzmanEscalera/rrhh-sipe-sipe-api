@@ -7,6 +7,7 @@ in the day detail and it never counts as a penalty.
 """
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from app.core.errors import problem
@@ -17,6 +18,18 @@ from app.attendance.evaluation_models import (DaySchedule, ExpectedEvent, EventK
 SHIFT_SINGLE = 'single'
 SHIFT_SPLIT = 'split'
 SHIFT_TYPES = (SHIFT_SINGLE, SHIFT_SPLIT)
+
+
+class SpecialScheduleInput(BaseModel):
+    """Datos de una jornada institucional (alta o edición)."""
+    date: date
+    reason: str = Field(min_length=1, max_length=300)
+    shift_type: str = 'single'
+    entry_time: time
+    exit_time: time
+    second_entry_time: time | None = None
+    second_exit_time: time | None = None
+    is_active: bool = True
 
 
 def _audit(db, schedule_id, action, actor_id, detail):

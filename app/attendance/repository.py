@@ -100,6 +100,21 @@ class AttendanceRepository:
             funcionario_id=employee_id,timestamp=r.timestamp,status=r.status_raw,punch=r.punch_raw,
             uid=r.uid_raw,source=r.source,source_file_name=r.source_file_name,import_batch_id=r.import_batch_id) for r in rows)
 
+    def records_in_interval(self,employee_id,start,end,document_number=None):
+        """RAW del CI dentro de un intervalo de horas (jornada de varios dias).
+
+        El intervalo es cerrado en ambos extremos: una marcacion exactamente en
+        la hora de inicio o en la de fin pertenece a la jornada.
+        """
+        document=(document_number or '').strip()
+        if not document:
+            raise ValueError('The official has no institutional CI')
+        rows=self.db.scalars(select(Record).where(Record.biometric_user_id==document,
+            Record.timestamp>=start,Record.timestamp<=end).order_by(Record.timestamp,Record.record_id))
+        return tuple(RawMark(record_id=r.record_id,device_id=r.device_id,user_id=r.biometric_user_id,
+            funcionario_id=employee_id,timestamp=r.timestamp,status=r.status_raw,punch=r.punch_raw,
+            uid=r.uid_raw,source=r.source,source_file_name=r.source_file_name,import_batch_id=r.import_batch_id) for r in rows)
+
     def coverage(self,employee_id,day,today,document_number=None):
         """Cobertura del dia segun las marcaciones del CI.
 
