@@ -1,5 +1,5 @@
 import uuid
-from datetime import date
+from datetime import date,time
 from fastapi import APIRouter,Depends
 from pydantic import BaseModel,Field,model_validator
 from sqlalchemy import select,or_,text
@@ -12,6 +12,7 @@ from app.attendance.schemas import ParametersInput,GenerateInput
 from app.attendance.parameters import ParametersRevision,parameters_output,add_revision
 from app.attendance.repository import AttendanceRepository
 from app.attendance.service import AttendanceService
+from app.attendance import special_schedules
 from app.attendance.evaluation_models import GenerationResult,ContractCatalog,ContractOption
 
 router=APIRouter(prefix='/rrhh/attendance',tags=['attendance'])
@@ -93,3 +94,64 @@ def contracts(db=Depends(get_db),actor=Depends(require_permission('rrhh.read')))
 @router.post('/generate',response_model=GenerationResult)
 def generate(payload:GenerateInput,db=Depends(get_db),actor=Depends(require_permission('rrhh.read')),client=Depends(make_client)):
     return AttendanceService(db,client).generate(payload.contract_type_id,payload.year,payload.month)
+
+
+# --------------------------------------------------------------------------
+# Calendario institucional (jornadas especiales por fecha)
+# --------------------------------------------------------------------------
+
+class SpecialScheduleInput(BaseModel):
+    date:date
+    reason:str=Field(min_length=1,max_length=300)
+    shift_type:str='single'
+    entry_time:time
+    exit_time:time
+    second_entry_time:time|None=None
+    second_exit_time:time|None=None
+    is_active:bool=True
+
+
+class SpecialScheduleState(BaseModel):
+    is_active:bool
+
+
+@router.get('/special-schedules')
+def list_special_schedules(date_from:date|None=None,date_to:date|None=None,active:bool|None=None,
+                           db=Depends(get_db),actor=Depends(require_permission('rrhh.read'))):
+    rows=special_schedules.list_schedules(db,date_from,date_to,active)
+    return [special_schedules.schedule_output(row) for row in rows]
+
+
+@router.get('/special-schedules/{schedule_id}')
+def get_special_schedule(schedule_id:uuid.UUID,db=Depends(get_db),actor=Depends(require_permission('rrhh.read'))):
+    return special_schedules.schedule_output(special_schedules.get_schedule(db,schedule_id))
+
+
+@router.post('/special-schedules',status_code=201)
+def create_special_schedule(payload:SpecialScheduleInput,db=Depends(get_db),actor=Depends(require_permission('rrhh.manage'))):
+    row=special_schedules.create_schedule(db,payload,actor.id)
+    return special_schedules.schedule_output(row)
+
+
+@router.put('/special-schedules/{schedule_id}')
+def update_special_schedule(schedule_id:uuid.UUID,payload:SpecialScheduleInput,db=Depends(get_db),
+                            actor=Depends(require_permission('rrhh.manage'))):
+    row=special_schedules.update_schedule(db,schedule_id,payload,actor.id)
+    return special_schedules.schedule_output(row)
+
+
+@router.post('/special-schedules/{schedule_id}/state')
+def change_special_schedule_state(schedule_id:uuid.UUID,payload:SpecialScheduleState,db=Depends(get_db),
+                                   actor=Depends(require_permission('rrhh.manage'))):
+    row=special_schedules.set_active(db,schedule_id,payload.is_active,actor.id)
+    return special_schedules.schedule_output(row)
+
+
+@router.get('/special-schedules/{schedule_id}/history')
+def special_schedule_history(schedule_id:uuid.UUID,db=Depends(get_db),actor=Depends(require_permission('rrhh.read'))):
+    from app.attendance.models import SpecialScheduleAudit
+    rows=db.scalars(select(SpecialScheduleAudit).where(SpecialScheduleAudit.schedule_id==schedule_id)
+        .order_by(SpecialScheduleAudit.created_at.desc()))
+    return [{'id':str(row.id),'action':row.action,
+             'actor_user_id_external':str(row.actor_user_id_external) if row.actor_user_id_external else None,
+             'detail':row.detail,'created_at':row.created_at.isoformat() if row.created_at else None} for row in rows]

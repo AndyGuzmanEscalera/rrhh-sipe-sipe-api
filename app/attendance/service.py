@@ -7,6 +7,7 @@ from app.attendance.repository import AttendanceRepository,employee_header
 from app.attendance.periods import period_for
 from app.attendance.evaluation import evaluate_day,period_summary,calendar_days
 from app.attendance.evaluation_models import EvaluationPeriod,IndividualReport,ShiftHeader,GenerationResult,EmployeeEvaluationSummary,DayStatus,EvaluationParameters,DaySchedule,ExpectedEvent,EventKind
+from app.attendance import special_schedules
 from app.shifts.repository import ShiftRepository
 
 
@@ -15,6 +16,8 @@ class AttendanceService:
         self.db,self.client,self.today_fn,self.now_fn=db,client,today_fn,now_fn
         self.repository=AttendanceRepository(db)
         self.shifts=ShiftRepository(db)
+        # Jornadas institucionales activas del periodo evaluado (prioridad global).
+        self.specials={}
 
     def _document_number(self,employee):
         """CI vigente del funcionario en Correspondencia.
@@ -68,6 +71,9 @@ class AttendanceService:
             for mark in marks:
                 by_day.setdefault(mark.timestamp.date(),[]).append(mark)
             day=period.start_date
+            period_dates=[period.start_date+timedelta(days=i)
+                          for i in range((period.end_exclusive-period.start_date).days)]
+            self.specials=special_schedules.active_by_date(self.db,period_dates)
             # La cobertura se resuelve una vez por periodo con los dispositivos
             # del CI: un dia sin marcaciones no es un problema de configuracion.
             devices,complete=self.repository.report_coverage(
@@ -77,13 +83,20 @@ class AttendanceService:
                 parameters,revision=self.repository.parameters_on(day)
                 if revision: revisions.append(revision)
                 schedule,issues=self.shifts.schedule(employee_id,day)
+                special=self.specials.get(day)
+                if special is not None:
+                    # La jornada institucional activa tiene prioridad global
+                    # sobre la configuracion individual de ese dia.
+                    schedule=special_schedules.build_day_schedule(special,day)
+                    issues=()
                 covered=bool(devices) and day<today and devices<=complete.get(day,set())
                 result=evaluate_day(employee_id,day,schedule,parameters,by_day.get(day,()),covered,self.now_fn())
                 # Keep all institutionally pending decisions, including exit policy.
                 requirements=() if covered else (('biometric_coverage',) if devices else ())
                 all_issues=tuple(dict.fromkeys((*result.pending_configuration,*issues,*requirements)))
                 result=result.model_copy(update={'pending_configuration':all_issues,
-                    'parameters_snapshot':parameters,'parameters_revision_id':revision.id if revision else None})
+                    'parameters_snapshot':parameters,'parameters_revision_id':revision.id if revision else None,
+                    'special_schedule':special_schedules.schedule_info(special) if special is not None else None})
                 pending.extend(all_issues)
                 days.append(result)
                 day+=timedelta(days=1)
@@ -108,6 +121,7 @@ class AttendanceService:
         document = self._document_number(employee)
         period = EvaluationPeriod(start_date=start, end_exclusive=end + timedelta(days=1))
         dates = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+        self.specials = special_schedules.active_by_date(self.db, dates)
         marks = {}
         for record in self.repository.records(employee_id, period, document):
             marks.setdefault(record.timestamp.date(), []).append(record)
@@ -157,13 +171,20 @@ class AttendanceService:
         for day in dates:
             schedule, issues = schedules[day]
             values, revision = parameters.get(day, (None, None))
+            special = self.specials.get(day)
+            if special is not None:
+                # La jornada institucional activa tiene prioridad global sobre
+                # la jornada temporal de consulta y sobre el turno configurado.
+                schedule = special_schedules.build_day_schedule(special, day)
+                issues = ()
             covered = bool(devices) and day < today and devices <= complete.get(day, set())
             result = evaluate_day(employee_id, day, schedule, values, marks.get(day, ()), covered, now)
             requirements = () if covered else (('biometric_coverage',) if devices else ())
             all_issues = tuple(dict.fromkeys((*result.pending_configuration, *issues, *requirements)))
             pending.update(dict.fromkeys(all_issues))
             days.append(result.model_copy(update={'pending_configuration': all_issues,
-                'parameters_snapshot': values, 'parameters_revision_id': revision}))
+                'parameters_snapshot': values, 'parameters_revision_id': revision,
+                'special_schedule': special_schedules.schedule_info(special) if special is not None else None}))
         return IndividualReport(ready=not pending, single_shift=single_shift, employee=header, period=period, period_confirmed=True,
             configured_shift_names=configured_shifts,
             shifts=tuple(ShiftHeader(id=key, name=name) for key, name in dict.fromkeys(

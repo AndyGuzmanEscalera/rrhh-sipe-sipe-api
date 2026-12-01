@@ -167,6 +167,17 @@ class IntermediateInterval(FrozenModel):
     requires_review: bool = True
 
 
+class SpecialScheduleInfo(FrozenModel):
+    """Jornada institucional aplicada a una fecha (motivo y horario)."""
+    date: date
+    reason: str
+    shift_type: str
+    entry_time: time
+    exit_time: time
+    second_entry_time: time | None = None
+    second_exit_time: time | None = None
+
+
 class DailyEvaluation(FrozenModel):
     date: date
     status: DayStatus
@@ -176,6 +187,7 @@ class DailyEvaluation(FrozenModel):
     events: tuple[EventAssessment, ...] = ()
     parameters_snapshot: EvaluationParameters | None = None
     parameters_revision_id: uuid.UUID | None = None
+    special_schedule: SpecialScheduleInfo | None = None
     morning_entry: datetime | None = None
     morning_exit: datetime | None = None
     afternoon_entry: datetime | None = None
