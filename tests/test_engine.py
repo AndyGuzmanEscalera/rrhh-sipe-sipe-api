@@ -130,6 +130,43 @@ def test_el_atraso_no_devuelve_minutos_fractionales():
     assert isinstance(day.late_minutes, int)
 
 
+@pytest.mark.parametrize("entry,late_minutes", [
+    ("08:34:59", 0), ("08:35:00", 0), ("08:35:59", 0),
+    ("08:36:00", 1), ("08:37:45", 2), ("08:40:00", 5),
+])
+def test_atraso_tabla_institucional_tolerancia_inclusiva_y_piso(entry, late_minutes):
+    """Entrada 08:30, tolerancia 5 min: solo minutos completos sobre el exceso."""
+    schedule = DaySchedule(day=DAY, shift_id="synthetic", name="08:30", events=(
+        ExpectedEvent(kind=EventKind.MORNING_ENTRY, expected_at=stamp("08:30:00"),
+                      window_start=stamp("06:00:00"), window_end=stamp("12:00:00")),
+        ExpectedEvent(kind=EventKind.FINAL_EXIT, expected_at=stamp("18:00:00"),
+                      window_start=stamp("14:00:00"), window_end=stamp("23:59:59")),
+    ))
+    day = evaluate_day(EMPLOYEE, DAY, schedule, params(morning_entry_tolerance=300, afternoon_exit_tolerance=300),
+                       marks(entry, "18:00:00"), True)
+    assert day.late_minutes == late_minutes
+    assert isinstance(day.late_minutes, int)
+    assert (IncidentType.LATE in {i.type for i in day.incidents}) is (late_minutes > 0)
+
+
+@pytest.mark.parametrize("exit_at,early_minutes", [
+    ("17:55:00", 0), ("17:54:59", 0), ("17:54:00", 1), ("17:50:00", 5),
+])
+def test_salida_anticipada_tabla_institucional_tolerancia_inclusiva_y_piso(exit_at, early_minutes):
+    """Salida 18:00, tolerancia 5 min: solo minutos completos sobre el exceso."""
+    schedule = DaySchedule(day=DAY, shift_id="synthetic", name="18:00", events=(
+        ExpectedEvent(kind=EventKind.MORNING_ENTRY, expected_at=stamp("08:30:00"),
+                      window_start=stamp("06:00:00"), window_end=stamp("12:00:00")),
+        ExpectedEvent(kind=EventKind.FINAL_EXIT, expected_at=stamp("18:00:00"),
+                      window_start=stamp("14:00:00"), window_end=stamp("23:59:59")),
+    ))
+    day = evaluate_day(EMPLOYEE, DAY, schedule, params(morning_entry_tolerance=300, afternoon_exit_tolerance=300),
+                       marks("08:30:00", exit_at), True)
+    assert day.early_exit_minutes == early_minutes
+    assert isinstance(day.early_exit_minutes, int)
+    assert (IncidentType.EARLY_EXIT in {i.type for i in day.incidents}) is (early_minutes > 0)
+
+
 # --------------------------------------------------------------------------
 # 3. Salida anticipada
 # --------------------------------------------------------------------------
