@@ -85,3 +85,32 @@ class SpecialScheduleAudit(Base):
     actor_user_id_external: Mapped[uuid.UUID | None]
     detail: Mapped[dict] = mapped_column(JSONB, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RecordActivation(Base):
+    """Decision taken over an individual biometric mark.
+
+    The RAW record is never modified: this table only states whether the mark
+    takes part in the evaluation. The row is keyed by the mark identifier, so
+    the decision survives re-importing or synchronizing the same mark.
+    """
+    __tablename__ = 'attendance_record_activations'
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    record_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=False)
+    reason: Mapped[str | None] = mapped_column(String(300))
+    decided_by_user_id_external: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now())
+
+
+class RecordActivationAudit(Base):
+    """Immutable trail of every activation decision over a mark."""
+    __tablename__ = 'attendance_record_activation_audits'
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    record_id: Mapped[str] = mapped_column(String(64), index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean)
+    reason: Mapped[str | None] = mapped_column(String(300))
+    actor_user_id_external: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

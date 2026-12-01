@@ -13,6 +13,8 @@ from app.attendance.parameters import ParametersRevision,parameters_output,add_r
 from app.attendance.repository import AttendanceRepository
 from app.attendance.service import AttendanceService
 from app.attendance import special_schedules
+from app.attendance.record_activations import (record_activation_states,
+                                               set_record_activation_state)
 from app.attendance.evaluation_models import GenerationResult,ContractCatalog,ContractOption
 
 router=APIRouter(prefix='/rrhh/attendance',tags=['attendance'])
@@ -155,3 +157,35 @@ def special_schedule_history(schedule_id:uuid.UUID,db=Depends(get_db),actor=Depe
     return [{'id':str(row.id),'action':row.action,
              'actor_user_id_external':str(row.actor_user_id_external) if row.actor_user_id_external else None,
              'detail':row.detail,'created_at':row.created_at.isoformat() if row.created_at else None} for row in rows]
+
+
+# --------------------------------------------------------------------------
+# Activacion y desactivacion de marcaciones individuales
+# --------------------------------------------------------------------------
+
+class RecordActivationInput(BaseModel):
+    is_active:bool
+    reason:str|None=Field(default=None,max_length=300)
+
+
+@router.get('/record-activations')
+def record_activations(record_ids:str|None=None,db=Depends(get_db),actor=Depends(require_permission('rrhh.read'))):
+    """Estado de activacion de las marcas indicadas.
+
+    Sin ``record_ids`` devuelve todas las decisiones registradas.
+    """
+    ids=tuple(part for part in (record_ids or '').split(',') if part)
+    rows=record_activation_states(db,ids)
+    return [{'record_id':key,'is_active':value['is_active'],'reason':value['reason'],
+             'updated_at':value['updated_at']} for key,value in sorted(rows.items())]
+
+
+@router.put('/record-activations/{record_id}')
+def set_record_activation(record_id:str,payload:RecordActivationInput,db=Depends(get_db),
+                          actor=Depends(require_permission('rrhh.manage'))):
+    """Activa o desactiva una marca.
+
+    El registro RAW no se modifica: la decision vive en RRHH, ligada al
+    identificador de la marca, y sobrevive a una nueva sincronizacion.
+    """
+    return set_record_activation_state(db,record_id,payload.is_active,payload.reason,actor.id)

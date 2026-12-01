@@ -19,6 +19,20 @@ class AttendanceService:
         # Jornadas institucionales activas del periodo evaluado (prioridad global).
         self.specials={}
 
+    def _apply_activation_states(self,marks):
+        """Separa las marcas desactivadas por el usuario.
+
+        La decision vive en RRHH y no toca el RAW: la marca desactivada se
+        conserva y se muestra, pero no participa del calculo del dia.
+        """
+        marks=tuple(marks)
+        inactive=self.repository.inactive_record_ids([mark.record_id for mark in marks])
+        if not inactive:
+            return marks,()
+        active=tuple(mark for mark in marks if mark.record_id not in inactive)
+        excluded=tuple(mark for mark in marks if mark.record_id in inactive)
+        return active,excluded
+
     def _document_number(self,employee):
         """CI vigente del funcionario en Correspondencia.
 
@@ -66,10 +80,17 @@ class AttendanceService:
         days=[]; revisions=[]
         # Missing contract population/semantics never triggers evaluation on guessed dates.
         if period and not pending:
-            marks=self.repository.records(employee_id,period,document)
+            all_marks=self.repository.records(employee_id,period,document)
+            marks,excluded=self._apply_activation_states(all_marks)
             by_day={}
             for mark in marks:
                 by_day.setdefault(mark.timestamp.date(),[]).append(mark)
+            all_by_day={}
+            for mark in all_marks:
+                all_by_day.setdefault(mark.timestamp.date(),[]).append(mark)
+            excluded_by_day={}
+            for mark in excluded:
+                excluded_by_day.setdefault(mark.timestamp.date(),[]).append(mark.record_id)
             day=period.start_date
             period_dates=[period.start_date+timedelta(days=i)
                           for i in range((period.end_exclusive-period.start_date).days)]
@@ -96,7 +117,11 @@ class AttendanceService:
                 all_issues=tuple(dict.fromkeys((*result.pending_configuration,*issues,*requirements)))
                 result=result.model_copy(update={'pending_configuration':all_issues,
                     'parameters_snapshot':parameters,'parameters_revision_id':revision.id if revision else None,
-                    'special_schedule':special_schedules.schedule_info(special) if special is not None else None})
+                    'special_schedule':special_schedules.schedule_info(special) if special is not None else None,
+                    # El RAW se conserva completo: la marca desactivada sigue
+                    # visible, aunque no participa del calculo del dia.
+                    'original_records':tuple(all_by_day.get(day,())),
+                    'excluded_record_ids':tuple(excluded_by_day.get(day,()))})
                 pending.extend(all_issues)
                 days.append(result)
                 day+=timedelta(days=1)
@@ -122,9 +147,17 @@ class AttendanceService:
         period = EvaluationPeriod(start_date=start, end_exclusive=end + timedelta(days=1))
         dates = [start + timedelta(days=i) for i in range((end - start).days + 1)]
         self.specials = special_schedules.active_by_date(self.db, dates)
-        marks = {}
-        for record in self.repository.records(employee_id, period, document):
-            marks.setdefault(record.timestamp.date(), []).append(record)
+        all_marks = self.repository.records(employee_id, period, document)
+        marks, excluded = self._apply_activation_states(all_marks)
+        by_day = {}
+        for record in marks:
+            by_day.setdefault(record.timestamp.date(), []).append(record)
+        all_by_day = {}
+        for record in all_marks:
+            all_by_day.setdefault(record.timestamp.date(), []).append(record)
+        excluded_by_day = {}
+        for record in excluded:
+            excluded_by_day.setdefault(record.timestamp.date(), []).append(record.record_id)
         schedules, configured_shifts = self.shifts.report_schedules(employee_id, dates)
         parameters = self.repository.report_parameters(dates)
         single_shift = bool(evaluation and evaluation.get('single_shift', False))
@@ -178,13 +211,17 @@ class AttendanceService:
                 schedule = special_schedules.build_day_schedule(special, day)
                 issues = ()
             covered = bool(devices) and day < today and devices <= complete.get(day, set())
-            result = evaluate_day(employee_id, day, schedule, values, marks.get(day, ()), covered, now)
+            result = evaluate_day(employee_id, day, schedule, values, by_day.get(day, ()), covered, now)
             requirements = () if covered else (('biometric_coverage',) if devices else ())
             all_issues = tuple(dict.fromkeys((*result.pending_configuration, *issues, *requirements)))
             pending.update(dict.fromkeys(all_issues))
             days.append(result.model_copy(update={'pending_configuration': all_issues,
                 'parameters_snapshot': values, 'parameters_revision_id': revision,
-                'special_schedule': special_schedules.schedule_info(special) if special is not None else None}))
+                'special_schedule': special_schedules.schedule_info(special) if special is not None else None,
+                # El RAW se conserva completo: la marca desactivada sigue
+                # visible, aunque no participa del calculo del dia.
+                'original_records': tuple(all_by_day.get(day, ())),
+                'excluded_record_ids': tuple(excluded_by_day.get(day, ()))}))
         return IndividualReport(ready=not pending, single_shift=single_shift, employee=header, period=period, period_confirmed=True,
             configured_shift_names=configured_shifts,
             shifts=tuple(ShiftHeader(id=key, name=name) for key, name in dict.fromkeys(

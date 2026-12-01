@@ -188,6 +188,9 @@ class DailyEvaluation(FrozenModel):
     parameters_snapshot: EvaluationParameters | None = None
     parameters_revision_id: uuid.UUID | None = None
     special_schedule: SpecialScheduleInfo | None = None
+    # Marcaciones desactivadas por el usuario: el RAW sigue intacto, pero la
+    # marca no participa en el calculo del dia.
+    excluded_record_ids: tuple[str, ...] = ()
     morning_entry: datetime | None = None
     morning_exit: datetime | None = None
     afternoon_entry: datetime | None = None

@@ -1,7 +1,7 @@
 from datetime import date,datetime,time
 from sqlalchemy import select,or_
 from pydantic import ValidationError
-from app.attendance.models import Parameters,Policy
+from app.attendance.models import Parameters,Policy,RecordActivation
 from app.attendance.evaluation_models import EmployeeHeader,EvaluationParameters,RawMark
 from app.biometric.models import Record,Coverage
 
@@ -60,6 +60,21 @@ class AttendanceRepository:
     def policy(self,contract_id,day):
         rows=list(self.db.scalars(select(Policy).where(Policy.contract_type_id_external==contract_id,*applicable(Policy,day))))
         return rows[0] if len(rows)==1 else None
+
+    def record_activations(self,record_ids):
+        """Decisiones de activacion registradas para las marcas indicadas."""
+        if not record_ids:
+            return {}
+        rows=self.db.scalars(select(RecordActivation).where(RecordActivation.record_id.in_(tuple(record_ids))))
+        return {row.record_id:row for row in rows}
+
+    def inactive_record_ids(self,record_ids):
+        """Marcas desactivadas por el usuario: no participan en la evaluacion."""
+        if not record_ids:
+            return set()
+        rows=self.db.scalars(select(RecordActivation.record_id).where(
+            RecordActivation.record_id.in_(tuple(record_ids)),RecordActivation.is_active.is_(False)))
+        return set(rows)
 
     def records(self,employee_id,period,document_number=None):
         """Read RAW by institutional CI. The CI is the only valid identity.
