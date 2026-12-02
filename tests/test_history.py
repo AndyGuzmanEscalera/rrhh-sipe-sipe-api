@@ -72,13 +72,14 @@ def test_missing_dependencies_remain_false_and_no_remote_biometric(db):
     assert 'employee_contract_assignment' in report.pending_configuration
 
 
-def test_missing_calendar_and_parameters(db):
+def test_assignment_does_not_require_an_explicit_calendar_day(db):
     seed(db)
     row=db.scalar(select(CalendarDay).where(CalendarDay.date==date(2026,7,1)))
     db.delete(row) # disposable fixture only
     db.commit()
     report=AttendanceService(db,FakeCorrespondencia()).report(EMPLOYEE,CONTRACT,2026,7)
-    assert not report.ready and 'confirmed_work_calendar' in report.pending_configuration
+    assert report.days[0].schedule.name == 'Fixture 8'
+    assert 'confirmed_work_calendar' not in report.pending_configuration
 
 
 def test_assignment_api_overlap_and_external_only(client,db):

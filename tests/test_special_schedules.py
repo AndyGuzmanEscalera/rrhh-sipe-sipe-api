@@ -54,7 +54,7 @@ def test_solo_hay_una_jornada_institucional_activa_por_fecha(client, db):
     assert second.json()['detail']['code'] == 'special_schedule_already_active'
 
 
-def test_desactivar_devuelve_el_control_a_la_jornada_temporal(client, db):
+def test_desactivar_devuelve_el_control_al_turno_vigente(client, db):
     seed(db)
     created = create(client).json()
     identifier = created['id']
@@ -63,7 +63,7 @@ def test_desactivar_devuelve_el_control_a_la_jornada_temporal(client, db):
     assert state.json()['is_active'] is False
     report = client.get(REPORT, params={'date_from': '2026-07-01', 'date_to': '2026-07-01'}).json()
     day = report['days'][0]
-    assert day['schedule']['name'] == 'Jornada temporal de consulta'
+    assert day['schedule']['name'] == 'Fixture 8'
     assert day['special_schedule'] is None
 
 

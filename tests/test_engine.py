@@ -162,10 +162,11 @@ def test_atraso_tabla_institucional_tolerancia_inclusiva_y_piso(entry, late_minu
 
 
 @pytest.mark.parametrize("exit_at,early_minutes", [
-    ("17:55:00", 0), ("17:54:59", 0), ("17:54:00", 1), ("17:50:00", 5),
+    ("17:55:00", 5), ("17:58:00", 2), ("17:59:00", 1), ("17:59:59", 0),
+    ("18:00:00", 0), ("18:05:00", 0),
 ])
-def test_salida_anticipada_tabla_institucional_tolerancia_inclusiva_y_piso(exit_at, early_minutes):
-    """Salida 18:00, tolerancia 5 min: solo minutos completos sobre el exceso."""
+def test_salida_anticipada_tabla_institucional_sin_tolerancia(exit_at, early_minutes):
+    """Salida 18:00: minutos completos sin tolerancia, incluso con parámetros históricos."""
     schedule = DaySchedule(day=DAY, shift_id="synthetic", name="18:00", events=(
         ExpectedEvent(kind=EventKind.MORNING_ENTRY, expected_at=stamp("08:30:00"),
                       window_start=stamp("06:00:00"), window_end=stamp("12:00:00")),
@@ -185,17 +186,17 @@ def test_salida_anticipada_tabla_institucional_tolerancia_inclusiva_y_piso(exit_
 def test_salida_anticipada():
     day = evaluate(["08:00:00", "12:00:00", "14:00:00", "17:30:00"],
                    params(afternoon_exit_tolerance=300))
-    # 30 minutos antes de las 18:00; 5 minutos de tolerancia perdonados.
+    # 30 minutos antes de las 18:00.
     assert day.gross_early_exit_minutes == 30
-    assert day.early_exit_minutes == 25
-    assert "Salida anticipada: 25 min" in texts(day)
+    assert day.early_exit_minutes == 30
+    assert "Salida anticipada: 30 min" in texts(day)
     assert day.status == DayStatus.OBSERVATION
 
 
-def test_salida_dentro_de_la_tolerancia_no_penaliza():
+def test_salida_ignora_tolerancia_historica():
     day = evaluate(["08:00:00", "12:00:00", "14:00:00", "17:58:00"],
                    params(afternoon_exit_tolerance=300))
-    assert day.early_exit_minutes == 0
+    assert day.early_exit_minutes == 2
     assert day.gross_early_exit_minutes == 2
 
 
@@ -374,7 +375,7 @@ def test_suma_correcta_de_totales_del_periodo():
     assert summary.total_records == 8
     assert summary.days_evaluated == 2
     assert summary.total_late_minutes == 56
-    assert summary.total_early_exit_minutes == 25
+    assert summary.total_early_exit_minutes == 90
     assert summary.total_absence_minutes == 0
     assert summary.total_overtime_minutes == 67
     assert isinstance(summary.total_late_minutes, int)

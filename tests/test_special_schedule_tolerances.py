@@ -15,7 +15,7 @@ def _parameters():
     )
 
 
-def test_special_split_schedule_overrides_each_tolerance_in_minutes():
+def test_special_split_schedule_overrides_only_entry_tolerances():
     schedule = SimpleNamespace(
         shift_type='split',
         entry_tolerance=2,
@@ -25,9 +25,9 @@ def test_special_split_schedule_overrides_each_tolerance_in_minutes():
     )
     effective = evaluation_parameters(schedule, _parameters())
     assert effective.morning_entry_tolerance == 120
-    assert effective.morning_exit_tolerance == 180
+    assert effective.morning_exit_tolerance == 0
     assert effective.afternoon_entry_tolerance == 240
-    assert effective.afternoon_exit_tolerance == 300
+    assert effective.afternoon_exit_tolerance == 0
 
 
 def test_legacy_schedule_without_tolerances_preserves_parameter_revision():
@@ -35,4 +35,5 @@ def test_legacy_schedule_without_tolerances_preserves_parameter_revision():
         shift_type='single', entry_tolerance=None, exit_tolerance=None,
         second_entry_tolerance=None, second_exit_tolerance=None,
     )
-    assert evaluation_parameters(schedule, _parameters()) == _parameters()
+    assert evaluation_parameters(schedule, _parameters()) == _parameters().model_copy(
+        update={'morning_exit_tolerance': 0, 'afternoon_exit_tolerance': 0})

@@ -79,7 +79,12 @@ def test_historical_uuid_is_rebound_in_memory_by_document(client, db):
     assert _raw_snapshot(db) == before
 
 
-def test_single_shift_report_uses_two_events_and_preserves_raw(client, db):
+def test_single_shift_report_uses_two_events_and_preserves_raw(client, db, monkeypatch):
+    from tests.test_shift_management import SHIFTS, ASSIGNMENT
+    monkeypatch.setattr('app.shifts.management.local_today', lambda: date(2026, 7, 15))
+    shift = client.post(SHIFTS, json={'name': 'Continua', 'blocks': [
+        {'entry_time': '07:00', 'exit_time': '21:00', 'entry_tolerance': 5}]}).json()
+    assert client.put(ASSIGNMENT, json={'shift_id': shift['id']}).status_code == 200
     ensure_device(db, 'test-clock')
     persist_records(db, 'test-clock', [
         dict(user_id='007', timestamp='2026-07-15T07:10:00', status=15, punch=255, uid=1),
@@ -108,13 +113,14 @@ def test_single_shift_report_uses_two_events_and_preserves_raw(client, db):
     assert _raw_snapshot(db) == before
 
 
-def test_single_shift_range_rejects_reversed_hours(client, db):
+def test_single_shift_range_ignores_query_hours(client, db):
     response = client.get(ROUTE, params={
         'date_from': '2026-07-15', 'date_to': '2026-07-15', 'single_shift': 'true',
         'morning_start': '21:00', 'morning_end': '07:00',
         'morning_start_tolerance': 5, 'morning_end_tolerance': 5,
     })
-    assert response.status_code == 422
+    assert response.status_code == 200
+    assert response.json()['days'][0]['schedule'] is None
 
 
 def test_document_lookup_is_idempotent_on_second_report(client, db):

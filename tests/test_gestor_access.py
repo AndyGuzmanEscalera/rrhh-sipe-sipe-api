@@ -80,6 +80,8 @@ def test_correspondencia_failure_controlled(client,code,timeout,status):
     '/rrhh/attendance/contracts','/rrhh/attendance/parameters',
     '/rrhh/attendance/parameters/revisions','/rrhh/work-shifts',
     f'/rrhh/employee-shift-assignments/{EMPLOYEE}',
+    f'/rrhh/employee-shift-assignments/{EMPLOYEE}/history',
+    '/rrhh/employee-shift-assignments?date_from=2026-07-01&date_to=2026-07-31',
     '/rrhh/biometric/coverage?start_date=2026-07-01&end_date=2026-07-01',
     '/rrhh/biometric/syncs','/rrhh/biometric/syncs/latest',
     f'/rrhh/attendance/employees/{EMPLOYEE}/records?start_date=2026-07-01&end_date=2026-07-01',
@@ -140,6 +142,9 @@ def test_force_resync_requires_gestor_and_existing_admin_grants(client,permissio
 
 @pytest.mark.parametrize('method,path,payload',[
     ('POST','/rrhh/work-shifts',{}),('PUT','/rrhh/attendance/parameters',{}),
+    ('PUT',f'/rrhh/work-shifts/{EMPLOYEE}',{}),
+    ('POST',f'/rrhh/work-shifts/{EMPLOYEE}/state',{'is_active':False}),
+    ('PUT',f'/rrhh/employee-shift-assignments/{EMPLOYEE}',{'shift_id':None}),
     ('POST','/rrhh/employee-shift-assignments',{}),('POST','/rrhh/calendar',{}),
     ('PUT','/rrhh/biometric/devices/test-clock/links/007',{'funcionario_id':str(EMPLOYEE)}),
     ('POST','/rrhh/biometric/sync',{'start_date':'2026-07-15','end_date':'2026-07-15'}),

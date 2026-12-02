@@ -380,15 +380,18 @@ def evaluate_day(employee_id, day, schedule, parameters, records, coverage=None,
 
     early_seconds = None
     gross_early_seconds = None
-    final_mark = selected.get(EventKind.FINAL_EXIT)
-    if final_mark is not None and final_event is not None:
-        tolerance = parameters.tolerance(EventKind.FINAL_EXIT)
-        gross_early_seconds = max(0, int((final_event.expected_at - final_mark.timestamp).total_seconds()))
-        early_seconds = _deviation_before(final_event.expected_at, final_mark.timestamp, tolerance)
-        if _minutes(early_seconds) > 0:
+    for event in events:
+        mark = selected.get(event.kind)
+        if mark is None or event.kind.is_entry:
+            continue
+        early = _deviation_before(event.expected_at, mark.timestamp, 0)
+        if early or event.kind is EventKind.FINAL_EXIT:
+            early_seconds = (early_seconds or 0) + early
+        gross_early_seconds = early_seconds
+        if _minutes(early) > 0:
             incidents.append(_incident(IncidentType.EARLY_EXIT, Severity.OBSERVATION,
-                f"Salida anticipada: {_minutes(early_seconds)} min.", (final_mark,), early_seconds,
-                EventKind.FINAL_EXIT))
+                f"Salida anticipada: {_minutes(early)} min.", (mark,), early, event.kind))
+    final_mark = selected.get(EventKind.FINAL_EXIT)
 
     overtime_seconds = None
     if final_mark is not None and final_event is not None:
