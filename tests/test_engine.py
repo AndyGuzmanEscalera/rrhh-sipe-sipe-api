@@ -130,6 +130,18 @@ def test_el_atraso_no_devuelve_minutos_fractionales():
     assert isinstance(day.late_minutes, int)
 
 
+def test_entrada_temprana_no_se_reemplaza_por_marca_posterior_ni_se_penaliza():
+    """La primera entrada válida y más cercana conserva su asociación.
+
+    Una marca temprana es evidencia de presencia; una marca posterior no puede
+    convertirla artificialmente en atraso.
+    """
+    day = evaluate(["07:51:00", "08:07:00", "12:00:00", "14:00:00", "18:00:00"])
+    assert day.morning_entry == stamp("07:51:00")
+    assert day.late_seconds == 0
+    assert day.late_minutes == 0
+
+
 @pytest.mark.parametrize("entry,late_minutes", [
     ("08:34:59", 0), ("08:35:00", 0), ("08:35:59", 0),
     ("08:36:00", 1), ("08:37:45", 2), ("08:40:00", 5),
@@ -185,6 +197,13 @@ def test_salida_dentro_de_la_tolerancia_no_penaliza():
                    params(afternoon_exit_tolerance=300))
     assert day.early_exit_minutes == 0
     assert day.gross_early_exit_minutes == 2
+
+
+def test_salida_posterior_no_se_reemplaza_por_una_anterior_ni_se_penaliza():
+    day = evaluate(["08:00:00", "12:00:00", "14:00:00", "17:40:00", "18:03:00"])
+    assert day.final_exit == stamp("18:03:00")
+    assert day.early_exit_seconds == 0
+    assert day.early_exit_minutes == 0
 
 
 def test_salir_despues_de_la_hora_esperada_no_penaliza():
