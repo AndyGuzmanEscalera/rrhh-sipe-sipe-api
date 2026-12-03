@@ -106,3 +106,37 @@ def test_insecure_cookie_configuration_rejected(config):
     from pydantic import ValidationError
     from app.core.config import Settings
     with pytest.raises(ValidationError): Settings(session_cookie_secure=False,**config)
+
+
+def test_browser_facade_selects_only_the_cookie_from_the_tab_path():
+    import json
+
+    def upstream(request):
+        operation = request.url.path.rsplit('/', 1)[-1]
+        if operation == 'login':
+            identity = json.loads(request.content)['username']
+        else:
+            identity = request.headers['cookie'].split('=', 1)[1]
+        if operation == 'logout':
+            assert identity == 'first'
+            return httpx.Response(204)
+        return httpx.Response(200, json={'access_token': identity},
+                              headers={'set-cookie': f'refresh_token={identity}; HttpOnly; Max-Age=60'})
+
+    remote = CorrespondenciaClient(CorrespondenciaConfig('https://masters.test', ''), httpx.MockTransport(upstream))
+    app.dependency_overrides[make_client] = lambda: remote
+    first, second, new = (f'/auth/tab/{letter * 32}' for letter in 'abc')
+    try:
+        with TestClient(app, base_url='https://rrhh.test') as client:
+            for slot, user in ((first, 'first'), (second, 'second')):
+                res = client.post(slot + '/login', json={'username': user, 'password': 'fixture-only'})
+                assert res.status_code == 200
+                assert f'Path={slot}' in res.headers['set-cookie']
+                assert 'HttpOnly' in res.headers['set-cookie']
+            assert client.post(new + '/refresh').status_code == 401
+            assert client.post(first + '/refresh').json()['access_token'] == 'first'
+            assert client.post(first + '/logout').status_code == 204
+            assert client.post(first + '/refresh').status_code == 401
+            assert client.post(second + '/refresh').json()['access_token'] == 'second'
+    finally:
+        app.dependency_overrides.clear()
