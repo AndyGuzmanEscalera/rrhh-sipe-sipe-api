@@ -4,7 +4,9 @@ from datetime import date, datetime, timedelta
 
 from app.attendance.evaluation import evaluate_day
 from app.attendance.evaluation_models import DaySchedule, DayStatus, EventKind, ExpectedEvent, IncidentType
-from app.attendance.exit_authorization_eval import apply_exit_authorization
+from app.attendance.exit_authorization_eval import (
+    apply_exit_authorization, apply_exit_authorizations,
+)
 from app.attendance.models import ExitAuthorization
 from tests.conftest import EMPLOYEE
 from tests.test_engine import DAY, evaluate, marks, params, plan, stamp
@@ -57,6 +59,15 @@ def test_night_shift_authorization_on_attendance_date():
         reason='Guardia', sheet_number=None, is_active=True)
     adjusted = apply_exit_authorization(day, auth)
     assert adjusted.exit_authorization is not None
+
+
+def test_multiple_exit_authorizations_merge_presence():
+    day = evaluate(('08:00:00', '18:00:00'))
+    first = _auth('09:00:00', '10:00:00', reason='Tramite 1')
+    second = _auth('15:00:00', '16:00:00', reason='Tramite 2')
+    adjusted = apply_exit_authorizations(day, [first, second])
+    assert ' | ' in (adjusted.justification_observation or '')
+    assert len(adjusted.exit_authorizations) == 2
 
 
 def test_autorizacion_independiente_del_turno_evaluado():
