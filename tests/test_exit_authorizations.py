@@ -35,7 +35,7 @@ def test_split_shift_missing_marks_covered_by_exit_sheet():
     assert not any(incident.type is IncidentType.MISSING_MARK for incident in adjusted.incidents)
     assert adjusted.morning_entry is not None
     assert adjusted.morning_exit is None
-    assert adjusted.justification_observation.startswith('Papeleta N.')
+    assert adjusted.justification_observation.startswith('Papeleta —')
 
 
 def test_single_shift_late_outside_interval_remains():
