@@ -2,8 +2,8 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = '0007_exit_authorizations'
-down_revision = '0006_shift_management'
+revision = '0008_exit_authorizations'
+down_revision = '0007_overnight_mark_reviews'
 branch_labels = None
 depends_on = None
 
