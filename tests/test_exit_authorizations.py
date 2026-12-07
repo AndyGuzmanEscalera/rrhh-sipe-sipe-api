@@ -12,7 +12,7 @@ from tests.conftest import EMPLOYEE
 from tests.test_engine import DAY, evaluate, marks, params, plan, stamp
 
 
-def _auth(start: str, end: str, reason: str = 'Comisión institucional', day=DAY):
+def _auth(start: str, end: str, reason: str = 'Comisión de trabajo', day=DAY):
     return ExitAuthorization(
         id=uuid.uuid4(),
         employee_id_external=EMPLOYEE,
@@ -20,6 +20,8 @@ def _auth(start: str, end: str, reason: str = 'Comisión institucional', day=DAY
         authorized_from=datetime.fromisoformat(f'{day.isoformat()}T{start}'),
         authorized_to=datetime.fromisoformat(f'{day.isoformat()}T{end}'),
         reason=reason,
+        reason_code='work_commission',
+        modality='hours',
         sheet_number='HS-12',
         is_active=True,
     )
@@ -33,7 +35,7 @@ def test_split_shift_missing_marks_covered_by_exit_sheet():
     assert not any(incident.type is IncidentType.MISSING_MARK for incident in adjusted.incidents)
     assert adjusted.morning_entry is not None
     assert adjusted.morning_exit is None
-    assert adjusted.justification_observation.startswith('Hoja de salida autorizada')
+    assert adjusted.justification_observation.startswith('Papeleta N.')
 
 
 def test_single_shift_late_outside_interval_remains():
