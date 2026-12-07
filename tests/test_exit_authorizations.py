@@ -2,19 +2,12 @@
 import uuid
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import select
-
 from app.attendance.evaluation import evaluate_day
 from app.attendance.evaluation_models import DaySchedule, DayStatus, EventKind, ExpectedEvent, IncidentType
 from app.attendance.exit_authorization_eval import apply_exit_authorization
 from app.attendance.models import ExitAuthorization
 from tests.conftest import EMPLOYEE
 from tests.test_engine import DAY, evaluate, marks, params, plan, stamp
-from tests.test_history import seed
-
-REPORT_DAY = date(2026, 7, 1)
-REPORT = f'/rrhh/attendance/employees/{EMPLOYEE}/report'
-AUTH = f'/rrhh/attendance/employees/{EMPLOYEE}/days/{REPORT_DAY.isoformat()}/exit-authorization'
 
 
 def _auth(start: str, end: str, reason: str = 'Comisión institucional', day=DAY):
