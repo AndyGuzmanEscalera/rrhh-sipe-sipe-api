@@ -445,9 +445,10 @@ def test_sin_jornada_o_sin_parametros_es_explicito():
 
 def test_los_parametros_cambian_el_atraso_sin_tocar_las_marcas():
     times = ["08:10:00", "12:05:00", "14:10:00", "18:10:00"]
-    assert evaluate(times).late_minutes == 5
+    assert evaluate(times).late_minutes == 10
     assert evaluate(times, params(morning_entry_tolerance=600, afternoon_entry_tolerance=600)).late_minutes == 0
-    assert evaluate(times, params(morning_entry_tolerance=0, afternoon_entry_tolerance=0)).late_minutes == 10
+    assert evaluate(times, params(morning_entry_tolerance=0, afternoon_entry_tolerance=0)).late_minutes == 20
+    assert evaluate(["08:05:00", "12:00:00", "14:16:00", "18:00:00"]).late_minutes == 11
 
 
 def test_otras_registros_o_dias_se_rechazan():
