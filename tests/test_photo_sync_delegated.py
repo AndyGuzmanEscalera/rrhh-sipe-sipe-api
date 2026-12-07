@@ -6,10 +6,12 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-pytestmark_db = pytest.mark.skipif(
-    not os.environ.get('RRHH_TEST_DATABASE_URL'),
-    reason='requires RRHH_TEST_DATABASE_URL',
-)
+def _has_test_database() -> bool:
+    url = os.environ.get('RRHH_TEST_DATABASE_URL', '')
+    return url.startswith('postgresql') and 'rrhh_api_test_' in url
+
+
+pytestmark_db = pytest.mark.skipif(not _has_test_database(), reason='requires RRHH_TEST_DATABASE_URL')
 from fastapi import HTTPException
 from sqlalchemy import select
 
