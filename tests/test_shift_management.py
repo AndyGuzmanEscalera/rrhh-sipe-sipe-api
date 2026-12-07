@@ -48,6 +48,10 @@ def test_catalog_assignments_revision_dates_and_audit(client, monkeypatch):
     assert [d['schedule']['events'][0]['expected_at'][11:16] for d in transition['days']] == ['08:00', '09:00']
     assert client.put(ASSIGNMENT, json={'shift_id': split_id}).status_code == 200
     assert client.put(ASSIGNMENT, json={'shift_id': split_id}).status_code == 200
+    clear_day = date(2026, 7, 8)
+    monkeypatch.setattr('app.shifts.management.local_today', lambda: clear_day)
+    assert client.put(ASSIGNMENT, json={'shift_id': None, 'effective_from': clear_day.isoformat()}).status_code == 200
+    assert client.put(ASSIGNMENT, json={'shift_id': split_id, 'effective_from': clear_day.isoformat()}).status_code == 200
     history = client.get(ASSIGNMENT).json()
     assert [(r['shift_id'], r['valid_from'], r['valid_to']) for r in history] == [
         (single_id, TODAY.isoformat(), TODAY.isoformat()), (split_id, NEXT.isoformat(), None)]
