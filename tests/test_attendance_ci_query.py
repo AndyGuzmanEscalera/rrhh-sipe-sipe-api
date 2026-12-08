@@ -51,6 +51,12 @@ def records_of(db, employee_id=EMPLOYEE, document_number=CI, start=DAY, end=DAY)
     return AttendanceRepository(db).records(employee_id, window(start, end), document_number)
 
 
+def test_consulta_por_ci_ignora_espacios_exteriores(db):
+    seed(db, [raw("salud", " 007 ", "2026-10-01T08:10:00")])
+    assert len(records_of(db, document_number="007")) == 1
+    assert len(records_of(db, document_number=" 007")) == 1
+
+
 def test_consulta_por_ci_devuelve_el_biometrico_principal(db):
     seed(db, [raw("alcaldia-central", CI, "2026-10-01T08:10:00")])
     encontrados = records_of(db)
