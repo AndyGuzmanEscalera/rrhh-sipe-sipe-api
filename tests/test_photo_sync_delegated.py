@@ -207,6 +207,29 @@ def test_photo_sync_endpoint_delegates_background(monkeypatch):
         app.dependency_overrides.clear()
 
 
+def test_fetch_biometric_photo_retries_transient_errors(monkeypatch):
+    from contextlib import contextmanager
+
+    from app.biometric import photo_sync
+    from app.biometric.api_client.errors import BiometricApiError
+
+    calls = []
+
+    class StubService:
+        @contextmanager
+        def device_lock(self, _engine):
+            yield
+
+        def photo(self, _ci):
+            calls.append(1)
+            raise BiometricApiError('biometric_device_unreachable', 'temporal')
+
+    monkeypatch.setattr(photo_sync, 'PHOTO_RETRY_DELAY_SECONDS', 0)
+    with pytest.raises(BiometricApiError):
+        photo_sync._fetch_biometric_photo(StubService(), None, '9411592')
+    assert len(calls) == photo_sync.PHOTO_RETRY_ATTEMPTS
+
+
 def test_worker_does_not_import_photo_consumer():
     import app.biometric.worker as worker
 
