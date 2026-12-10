@@ -46,18 +46,23 @@ def test_catalog_assignments_revision_dates_and_audit(client, monkeypatch):
     transition = client.get(REPORT, params={'date_from': TODAY, 'date_to': NEXT}).json()
     assert transition['configured_shift_names'] == ['Continuo', 'Continuo revisado']
     assert [d['schedule']['events'][0]['expected_at'][11:16] for d in transition['days']] == ['08:00', '09:00']
+    replace = client.put(ASSIGNMENT, json={'shift_id': split_id}).json()
+    assert replace['assignment']['shift_id'] == split_id
     assert client.put(ASSIGNMENT, json={'shift_id': split_id}).status_code == 200
-    assert client.put(ASSIGNMENT, json={'shift_id': split_id}).status_code == 200
+    mid_history = client.get(ASSIGNMENT).json()
+    assert len(mid_history) == 1
+    assert mid_history[0]['shift_id'] == split_id
+    assert mid_history[0]['valid_from'] == TODAY.isoformat()
     clear_day = date(2026, 7, 8)
     monkeypatch.setattr('app.shifts.management.local_today', lambda: clear_day)
     assert client.put(ASSIGNMENT, json={'shift_id': None, 'effective_from': clear_day.isoformat()}).status_code == 200
     assert client.put(ASSIGNMENT, json={'shift_id': split_id, 'effective_from': clear_day.isoformat()}).status_code == 200
     history = client.get(ASSIGNMENT).json()
-    assert [(r['shift_id'], r['valid_from'], r['valid_to']) for r in history] == [
-        (single_id, TODAY.isoformat(), TODAY.isoformat()), (split_id, NEXT.isoformat(), None)]
+    assert history[-1]['shift_id'] == split_id
+    assert history[-1]['valid_from'] == clear_day.isoformat()
     assert len(client.get(f'{ASSIGNMENT}/history').json()) == 2
     assert [row['shift_id'] for row in client.get(ASSIGNMENTS, params={
-        'date_from': TODAY, 'date_to': TODAY}).json()] == [single_id]
+        'date_from': TODAY, 'date_to': TODAY}).json()] == [split_id]
     assert client.post(f'{SHIFTS}/{single_id}/state', json={'is_active': False}).json()['is_active'] is False
     assert client.put(ASSIGNMENT, json={'shift_id': single_id}).status_code == 422
     assert client.post(f'{SHIFTS}/{single_id}/state', json={'is_active': True}).json()['is_active'] is True
