@@ -32,6 +32,10 @@ class FakeCorrespondencia:
         return Employee(id=employee_id,first_name='Synthetic',last_name='Employee',document_number='007',unit_name='Test area',position_name='Test role')
 
 
+    def list_employees(self, **filters):
+        return [self.get_employee(EMPLOYEE)], filters.get('page', 1), 1
+
+
 @pytest.fixture(scope='session')
 def engine():
     url=os.environ.get('RRHH_TEST_DATABASE_URL','')
