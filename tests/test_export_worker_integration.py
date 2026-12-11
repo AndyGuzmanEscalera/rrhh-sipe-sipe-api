@@ -11,7 +11,6 @@ import pytest
 from app.attendance.models import BulkExportJob
 from app.exports.correspondencia import correspondencia_client_for_export_job
 from app.exports.worker import process_job
-from app.attendance.evaluation_models import IndividualReport, EmployeeEvaluationSummary
 from tests.conftest import EMPLOYEE
 
 
@@ -20,7 +19,7 @@ from tests.conftest import EMPLOYEE
     reason='Requiere RRHH_TEST_DATABASE_URL en PostgreSQL desechable',
 )
 def test_process_job_generates_zip_with_synthetic_report(db, tmp_path, monkeypatch):
-    monkeypatch.setenv('EXPORT_STORAGE_DIR', str(tmp_path))
+    monkeypatch.setattr('app.exports.worker._storage_root', lambda: tmp_path)
     job = BulkExportJob(
         id=uuid.uuid4(),
         status='processing',
@@ -46,22 +45,10 @@ def test_process_job_generates_zip_with_synthetic_report(db, tmp_path, monkeypat
     db.add(job)
     db.commit()
 
-    summary = MagicMock()
-    report = IndividualReport(
-        ready=True,
-        employee=MagicMock(),
-        period=MagicMock(),
-        period_confirmed=True,
-        parameters=None,
-        parameters_updated_at=None,
-        configured_shift_names=(),
-        shifts=(),
-        biometric_coverage='unknown',
-        pending_configuration=(),
-        days=(MagicMock(),),
-        calendar=(),
-        summary=summary,
-    )
+    report = MagicMock()
+    report.days = (MagicMock(),)
+    report.configured_shift_names = ()
+    report.employee.full_name = 'Rocío Escarleth Maldonado Céspedes'
 
     class StubReportService:
         def __init__(self, db, client):
@@ -78,4 +65,4 @@ def test_process_job_generates_zip_with_synthetic_report(db, tmp_path, monkeypat
     assert job.zip_path
     with zipfile.ZipFile(job.zip_path) as archive:
         names = archive.namelist()
-        assert any(name.endswith('.pdf') for name in names)
+        assert names == ['planta/ROCIO_ESCARLETH_MALDONADO_CESPEDES.pdf']

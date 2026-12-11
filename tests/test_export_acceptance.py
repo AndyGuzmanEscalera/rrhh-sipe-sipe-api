@@ -8,7 +8,7 @@ from pypdf import PdfReader
 
 from app.attendance.models import BulkExportJob
 from app.exports.pdf_report import build_attendance_pdf
-from app.exports.worker import recover_interrupted_jobs, run_once
+from app.exports.worker import _NO_SHIFT, recover_interrupted_jobs, run_once
 from app.reports.service import ReportService
 from tests.conftest import EMPLOYEE, FakeCorrespondencia
 
@@ -58,11 +58,11 @@ def test_export_queue_pdf_zip_download_and_history(client, db, factory, monkeypa
         assert downloaded.status_code == 200, downloaded.text
         with ZipFile(BytesIO(downloaded.content)) as archive:
             assert archive.testzip() is None
-            assert len(archive.namelist()) == 1
+            assert archive.namelist() == ['sin_contrato/SYNTHETIC_EMPLOYEE.pdf']
             exported = PdfReader(BytesIO(archive.read(archive.namelist()[0])))
         day = date(2026, 1, 5)
         individual = ReportService(db, FakeCorrespondencia()).report_range(EMPLOYEE, day, day)
-        expected = PdfReader(BytesIO(build_attendance_pdf(individual, 'Turno', '-')))
+        expected = PdfReader(BytesIO(build_attendance_pdf(individual, _NO_SHIFT, [])))
         assert [page.extract_text() for page in exported.pages] == [
             page.extract_text() for page in expected.pages
         ]
