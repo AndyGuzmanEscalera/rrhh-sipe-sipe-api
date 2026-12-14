@@ -51,6 +51,48 @@ def texts(day):
     return " | ".join(incident.description for incident in day.incidents)
 
 
+def test_ordered_marks_selects_closest_return_and_first_exit_beyond_window():
+    schedule = plan()
+    events = (*schedule.events[:-1], schedule.events[-1].model_copy(
+        update={'window_end': stamp('18:30:00')}))
+    day = evaluate_day(EMPLOYEE, DAY, schedule.model_copy(update={'events': events}), params(),
+                       marks('07:53:00', '12:15:00', '13:04:00', '13:56:00', '21:00:00', '22:30:00'),
+                       ordered_marks=True)
+    assert day.morning_entry == stamp('07:53:00')
+    assert day.morning_exit == stamp('12:15:00')
+    assert day.afternoon_entry == stamp('13:56:00')
+    assert day.final_exit == stamp('21:00:00')
+    assert day.additional_records == 2
+
+
+@pytest.mark.parametrize(('expected', 'returned'), [
+    ('15:00:00', '17:45:00'), ('17:00:00', '20:30:00'), ('18:00:00', '22:30:00'),
+])
+def test_ordered_marks_uses_effective_exit_time(expected, returned):
+    schedule = continuous_plan()
+    last = schedule.events[-1].model_copy(update={
+        'expected_at': stamp(expected),
+        'window_start': stamp(expected) - timedelta(hours=1),
+        'window_end': stamp(expected) + timedelta(minutes=30),
+    })
+    schedule = schedule.model_copy(update={'events': (schedule.events[0], last)})
+    day = evaluate_day(EMPLOYEE, DAY, schedule, params(), marks('07:00:00', returned),
+                       ordered_marks=True)
+    assert day.final_exit == stamp(returned)
+
+
+@pytest.mark.parametrize(('returned', 'delay'), [
+    ('11:00:00', 0), ('11:09:00', 0), ('11:19:00', 5),
+])
+def test_ordered_marks_measures_only_uncovered_return_delay(returned, delay):
+    day = evaluate_day(EMPLOYEE, DAY, plan(), params(),
+                       marks(returned, '12:15:00', '13:56:00', '18:10:00'),
+                       ordered_marks=True,
+                       authorized_intervals=((stamp('08:00:00'), stamp('11:09:00')),))
+    assert day.morning_entry == stamp(returned)
+    assert day.late_minutes == delay
+
+
 def continuous_plan(day=DAY, start="07:00:00", end="21:00:00"):
     return DaySchedule(day=day, shift_id="temporary-single", name="Jornada continua", events=(
         ExpectedEvent(kind=EventKind.MORNING_ENTRY, expected_at=stamp(start, day),

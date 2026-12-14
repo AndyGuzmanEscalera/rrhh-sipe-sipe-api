@@ -1,6 +1,7 @@
 """Hojas de salida: evaluación y persistencia mínima."""
 import uuid
 from datetime import date, datetime, timedelta
+import pytest
 
 from app.attendance.evaluation import evaluate_day
 from app.attendance.evaluation_models import DaySchedule, DayStatus, EventKind, ExpectedEvent, IncidentType
@@ -25,6 +26,41 @@ def _auth(start: str, end: str, reason: str = 'Comisión de trabajo', day=DAY):
         sheet_number='HS-12',
         is_active=True,
     )
+
+
+@pytest.mark.parametrize(('ranges', 'stamps', 'entry', 'late'), [
+    ([('08:00:00', '11:09:00')], ('11:09:00', '12:15:00', '13:56:00', '18:05:00'),
+     '11:09:00', 0),
+    ([('08:00:00', '10:00:00'), ('09:30:00', '11:09:00')],
+     ('11:19:00', '12:15:00', '13:56:00', '18:05:00'), '11:19:00', 5),
+    ([('08:00:00', '12:00:00')], ('13:56:00', '18:05:00'), None, 0),
+    ([('14:00:00', '18:00:00')], ('07:55:00', '12:15:00'), '07:55:00', 0),
+    ([('08:00:00', '11:09:00')], ('12:15:00', '13:56:00', '18:05:00'), None, 0),
+])
+def test_ordered_marks_and_exit_authorization_overlay(ranges, stamps, entry, late):
+    rows = [_auth(start, end) for start, end in ranges]
+    evaluation = evaluate_day(
+        EMPLOYEE, DAY, plan(), params(), marks(*stamps), ordered_marks=True,
+        authorized_intervals=tuple((row.authorized_from, row.authorized_to) for row in rows))
+    result = apply_exit_authorizations(evaluation, rows, ordered_marks=True)
+    assert result.morning_entry == (stamp(entry) if entry else None)
+    assert result.late_minutes == late
+    assert len(result.exit_authorizations) == len(rows)
+    if entry is None and ranges[0][1] == '11:09:00':
+        assert any(incident.type is IncidentType.MISSING_MARK and
+                   incident.event_kind is EventKind.MORNING_ENTRY for incident in result.incidents)
+
+
+@pytest.mark.parametrize('start', ['11:00:00', '13:00:00'])
+def test_ordered_marks_authorization_covers_afternoon_entry(start):
+    row = _auth(start, '16:00:00')
+    evaluation = evaluate_day(
+        EMPLOYEE, DAY, plan(), params(afternoon_entry_tolerance=0),
+        marks('07:55:00', '12:15:00', '16:10:00', '18:05:00'), ordered_marks=True,
+        authorized_intervals=((row.authorized_from, row.authorized_to),))
+    result = apply_exit_authorizations(evaluation, [row], ordered_marks=True)
+    assert result.afternoon_entry == stamp('16:10:00')
+    assert result.late_minutes == 10
 
 
 def test_split_shift_missing_marks_covered_by_exit_sheet():

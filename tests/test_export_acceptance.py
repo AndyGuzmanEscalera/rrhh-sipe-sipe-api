@@ -67,6 +67,20 @@ def test_export_queue_pdf_zip_download_and_history(client, db, factory, monkeypa
             page.extract_text() for page in expected.pages
         ]
 
+        response = client.post(endpoint, json={**request, 'output_format': 'pdf',
+                                               'employees': [
+                                                   {'employee_id': str(EMPLOYEE)},
+                                                   {'employee_id': str(uuid4())},
+                                               ]})
+        assert response.status_code == 202, response.text
+        consolidated_id = response.json()['id']
+        assert run_once(factory)
+        consolidated = client.get(f'{endpoint}/{consolidated_id}/download')
+        assert consolidated.status_code == 200, consolidated.text
+        assert consolidated.headers['content-type'] == 'application/pdf'
+        assert 'Asistencia_2026-01-05_2026-01-05.pdf' in consolidated.headers['content-disposition']
+        assert len(PdfReader(BytesIO(consolidated.content)).pages) == 2 * len(expected.pages)
+
         original_actor = app.dependency_overrides[get_actor]
         other_actor = original_actor().model_copy(update={'id': uuid4()})
         app.dependency_overrides[get_actor] = lambda: other_actor

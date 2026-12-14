@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from app.biometric.models import Record
 from app.biometric.storage import persist_records
-from app.attendance.models import RecordActivation, RecordActivationAudit
+from app.attendance.models import RecordActivation, RecordActivationAudit, WorkdayActivationAudit
 from tests.conftest import EMPLOYEE
 from tests.test_history import seed
 
@@ -24,6 +24,42 @@ def day_report(client, day='2026-07-01'):
 def first_mark_id(client):
     day = day_report(client)
     return day['original_records'][0]['record_id'], day
+
+
+def test_workday_activation_preserves_raw_and_prior_exclusions(client, db):
+    from app.core.security import get_actor
+    from app.main import app
+
+    seed(db)
+    record_id, original = first_mark_id(client)
+    endpoint = f'/rrhh/attendance/employees/{EMPLOYEE}/days/2026-07-01/activation'
+    assert client.put(f'{ACTIVATIONS}/{record_id}', json={'is_active': False}).status_code == 200
+    assert client.put(endpoint, json={'is_active': False}).status_code == 422
+    request = {'is_active': False, 'reason': 'Incidente de captura'}
+    original_actor = app.dependency_overrides[get_actor]
+    app.dependency_overrides[get_actor] = lambda: original_actor().model_copy(
+        update={'permissions': ['rrhh.read']})
+    try:
+        assert client.put(endpoint, json=request).status_code == 403
+    finally:
+        app.dependency_overrides[get_actor] = original_actor
+    for _ in range(2):
+        assert client.put(endpoint, json=request).status_code == 200
+    disabled = day_report(client)
+    assert not disabled['workday_marks_active']
+    assert disabled['original_records'] == original['original_records']
+    assert set(disabled['excluded_record_ids']) == {
+        row['record_id'] for row in original['original_records']}
+    assert all(event['record_id'] is None for event in disabled['events'])
+    assert client.put(endpoint, json={'is_active': True}).status_code == 200
+    restored = day_report(client)
+    assert restored['workday_marks_active']
+    assert restored['excluded_record_ids'] == [record_id]
+    assert restored['original_records'] == original['original_records']
+    audit = list(db.scalars(select(WorkdayActivationAudit).order_by(WorkdayActivationAudit.id)))
+    assert [row.is_active for row in audit] == [False, True]
+    assert audit[0].reason == request['reason']
+    assert audit[0].actor_user_id == original_actor().id
 
 
 def test_desactivar_una_marca_no_altera_el_raw_pero_sale_del_calculo(client, db):

@@ -1,0 +1,11 @@
+# Selección de marcaciones RRHH 1.0.25
+
+`ATTENDANCE_ORDERED_MARKS=false` conserva el selector anterior. Para comparar en una base de QA, consultar el mismo informe con los datos congelados, reiniciar API y worker con `ATTENDANCE_ORDERED_MARKS=true` y repetir la consulta. Comparar los identificadores y horas de las marcas principales, incidencias, atrasos, salidas anticipadas, tiempo extra informativo y ausencia. Conservar las dos respuestas antes de revisar efectos en descuentos. La activación afecta las evaluaciones solicitadas después del reinicio. Los archivos de exportación ya terminados siguen disponibles hasta su vencimiento.
+
+El selector nuevo procesa los eventos del turno efectivo en orden con programación dinámica. Entre los caminos cronológicos, prioriza cubrir más eventos, las salidas a la hora prevista o posteriores, la cercanía de la salida final y la distancia acumulada de los demás eventos. Usa una marca por evento y un grupo de marcas duplicadas por asignación. Las marcas no seleccionadas se conservan como adicionales. Si dos interpretaciones tienen la misma puntuación, conserva una selección reproducible y agrega una incidencia para revisión. Las clasificaciones manuales se fijan antes de evaluar el resto.
+
+Las salidas posteriores se buscan dentro de la jornada operativa delimitada en el servicio. Para turnos nocturnos, el corte considera el turno siguiente. La dirección RAW de dispositivos sin una semántica confirmada queda como evidencia. Las marcas de salida tardía registran tiempo extra informativo.
+
+Las hojas vigentes que cubren la entrada desplazan el punto de referencia hasta que termine la cobertura continua, con el fin del segmento como límite. Si el segmento queda cubierto, sus marcas automáticas dejan de ser obligatorias. Los retornos reales conservan su hora y las demás obligaciones se siguen evaluando. Las novedades se leen en bloque junto con el calendario y el turno efectivo.
+
+La revisión de jornada registra una decisión independiente por funcionario y fecha operativa. La última decisión se aplica junto con las revisiones individuales. El registro de auditoría conserva actor, motivo, fecha y los identificadores RAW disponibles al decidir.

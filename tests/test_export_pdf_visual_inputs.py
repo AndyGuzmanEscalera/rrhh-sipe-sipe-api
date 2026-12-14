@@ -3,8 +3,12 @@ from datetime import date, datetime, time, timedelta
 import json
 import os
 from pathlib import Path
+from time import perf_counter
 from uuid import UUID, uuid4
 from zipfile import ZipFile
+from io import BytesIO
+
+from pypdf import PdfReader
 
 from app.attendance.exit_authorizations import save_exit_authorization
 from app.attendance.models import SpecialSchedule
@@ -114,10 +118,35 @@ def test_worker_pdf_visual_inputs(client, db, factory, tmp_path, monkeypatch):
         with ZipFile(archive) as result:
             assert result.namelist() == ['planta/ELENA_LUCIA_MUNOZ_PEREZ.pdf']
             pdf = result.read(result.namelist()[0])
+        population = int(os.environ.get('RRHH_PDF_TEST_POPULATION', '2'))
+        employees = [EMPLOYEE, *(UUID(int=2**127 + i) for i in range(1, population))]
+        queue_pdf = client.post('/rrhh/attendance/exports', json={
+            **period, 'output_format': 'pdf',
+            'employees': [{'employee_id': str(employee_id)} for employee_id in employees],
+        })
+        assert queue_pdf.status_code == 202, queue_pdf.text
+        started = perf_counter()
+        assert run_once(factory)
+        elapsed = perf_counter() - started
+        db.expire_all()
+        job = queue_pdf.json()['id']
+        status = client.get(f'/rrhh/attendance/exports/{job}').json()
+        assert status['generated_count'] == population
+        consolidated = client.get(f'/rrhh/attendance/exports/{job}/download')
+        assert consolidated.status_code == 200, consolidated.text
+        pages = PdfReader(BytesIO(pdf)).pages
+        combined = PdfReader(BytesIO(consolidated.content)).pages
+        assert len(pages) > 1
+        assert len(combined) > len(pages)
+        assert [page.extract_text() for page in combined[:len(pages)]] == [
+            page.extract_text() for page in pages]
+        print(f'Export worker: {population} informes, {len(combined)} páginas, {elapsed:.3f} s')
         out = os.environ.get('RRHH_PDF_PARITY_OUTPUT')
         if out:
             target = Path(out)
             (target / 'masivo.pdf').write_bytes(pdf)
+            (target / 'consolidado.pdf').write_bytes(consolidated.content)
+            (target / 'exportacion.zip').write_bytes(downloaded.content)
             (target / 'entradas.json').write_text(json.dumps(
                 {'report': individual, 'shift': match, 'schedules': schedules},
                 ensure_ascii=False), encoding='utf-8')
