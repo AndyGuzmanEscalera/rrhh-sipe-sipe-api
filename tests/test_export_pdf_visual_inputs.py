@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 from zipfile import ZipFile
 from io import BytesIO
 
+import pytest
 from pypdf import PdfReader
 
 from app.attendance.exit_authorizations import save_exit_authorization
@@ -18,6 +19,68 @@ from app.exports.worker import _employee_filename, run_once
 from app.shifts.models import Assignment, Segment, Shift
 from tests.conftest import ACTOR, EMPLOYEE
 from tests.test_history import parameters
+
+
+@pytest.mark.parametrize('ordered_marks', [False, True])
+def test_meeting_return_is_consistent_in_reports(client, db, factory, tmp_path, monkeypatch, ordered_marks):
+    from app.core.config import get_settings
+    from app.dashboard.service import _aggregate_attendance
+    from app.exports.pdf_report import build_attendance_pdf
+    from app.exports.worker import _NO_SHIFT
+    from app.reports.service import ReportService
+    from tests.conftest import FakeCorrespondencia
+
+    monkeypatch.setenv('ATTENDANCE_ORDERED_MARKS', str(ordered_marks).lower())
+    monkeypatch.setenv('EXPORT_STORAGE_DIR', str(tmp_path))
+    get_settings.cache_clear()
+    try:
+        day = date(2026, 12, 7)
+        ensure_device(db, 'test-clock')
+        db.add(EmployeeLink(device_id='test-clock', biometric_user_id='007',
+                            funcionario_id_external=EMPLOYEE))
+        db.add(parameters(day, None, 0))
+        db.add(SpecialSchedule(date=day, reason='Turno de prueba', shift_type='split',
+                               entry_time=time(8), exit_time=time(12), second_entry_time=time(14),
+                               second_exit_time=time(18), is_active=True))
+        stamps = ('11:13', '12:09', '12:55', '18:20')
+        persist_records(db, 'test-clock', [
+            dict(user_id='007', timestamp=f'{day.isoformat()}T{stamp}:00',
+                 status=89, punch=255, uid=index)
+            for index, stamp in enumerate(stamps)
+        ])
+        db.commit()
+        save_exit_authorization(db, EMPLOYEE, day, datetime.combine(day, time(8)),
+                                datetime.combine(day, time(11, 30)), 'work_commission',
+                                'hours', 'Reunión', 'REG-0712', ACTOR)
+
+        period = {'date_from': day.isoformat(), 'date_to': day.isoformat()}
+        response = client.get(f'/rrhh/attendance/employees/{EMPLOYEE}/report', params=period)
+        assert response.status_code == 200, response.text
+        result = response.json()['days'][0]
+        assert [result[kind][11:16] for kind in
+                ('morning_entry', 'morning_exit', 'afternoon_entry', 'final_exit')] == list(stamps)
+        assert result['late_minutes'] == 0
+        assert result['status'] == 'JUSTIFIED'
+        assert 'Reunión' in result['justification_observation']
+        directory = FakeCorrespondencia()
+        dashboard = _aggregate_attendance(directory, db, [directory.get_employee(EMPLOYEE)], day, day)
+        assert dashboard['totals']['late_seconds'] == 0
+        assert dashboard['regular_employee_days'] == 1
+
+        report = ReportService(db, directory).report_range(EMPLOYEE, day, day)
+        individual = build_attendance_pdf(report, _NO_SHIFT, [])
+        individual_text = '\n'.join(page.extract_text() for page in PdfReader(BytesIO(individual)).pages)
+        assert all(text in individual_text for text in (*stamps, 'Reunión'))
+        endpoint = '/rrhh/attendance/exports'
+        queue = client.post(endpoint, json={**period, 'output_format': 'pdf'})
+        assert queue.status_code == 202, queue.text
+        assert run_once(factory)
+        downloaded = client.get(f"{endpoint}/{queue.json()['id']}/download")
+        assert downloaded.status_code == 200, downloaded.text
+        exported = '\n'.join(page.extract_text() for page in PdfReader(BytesIO(downloaded.content)).pages)
+        assert all(text in exported for text in (*stamps, 'Reunión'))
+    finally:
+        get_settings.cache_clear()
 
 
 def test_worker_pdf_filename_does_not_overwrite_duplicates(tmp_path):
