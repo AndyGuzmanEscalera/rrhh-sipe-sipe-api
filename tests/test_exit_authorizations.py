@@ -33,7 +33,7 @@ def _auth(start: str, end: str, reason: str = 'Comisión de trabajo', day=DAY):
     ([('08:00:00', '11:09:00')], ('11:09:00', '12:15:00', '13:56:00', '18:05:00'),
      '11:09:00', 0),
     ([('08:00:00', '10:00:00'), ('09:30:00', '11:09:00')],
-     ('11:19:00', '12:15:00', '13:56:00', '18:05:00'), '11:19:00', 5),
+     ('11:19:00', '12:15:00', '13:56:00', '18:05:00'), '11:19:00', 10),
     ([('08:00:00', '12:00:00')], ('13:56:00', '18:05:00'), None, 0),
     ([('14:00:00', '18:00:00')], ('07:55:00', '12:15:00'), '07:55:00', 0),
     ([('08:00:00', '11:09:00')], ('12:15:00', '13:56:00', '18:05:00'), None, 0),
@@ -136,6 +136,37 @@ def test_apply_exit_zeros_late_without_evaluate_intervals_legacy():
     assert result.late_minutes == 0
     assert result.status is DayStatus.JUSTIFIED
     assert 'REUNION' in (result.justification_observation or '')
+
+
+def test_p0_dec_07_legacy_without_evaluate_intervals_recomputes_to_zero():
+    """Regresión producción: 188 min crudos + papeleta → 0 (no 218 sumando ausencia)."""
+    day = date(2026, 12, 7)
+    row = _auth('08:00:00', '11:30:00', day=day)
+    records = marks('11:13:00', '12:09:00', '12:55:00', '18:20:00', day=day)
+    evaluation = evaluate_day(
+        EMPLOYEE, day, plan(day), params(), records, ordered_marks=False)
+    assert (evaluation.late_minutes or 0) >= 180
+    result = apply_exit_authorizations(evaluation, [row], authorization_aware=True)
+    assert result.late_minutes == 0
+    assert (result.absence_minutes or 0) == 0
+
+
+@pytest.mark.parametrize('ordered_marks', [False, True])
+def test_p0_dec_07_poisoned_two_hundred_eighteen_late(ordered_marks):
+    day = date(2026, 12, 7)
+    row = _auth('08:00:00', '11:30:00', day=day)
+    records = marks('11:13:00', '12:09:00', '12:55:00', '18:20:00', day=day)
+    evaluation = evaluate_day(
+        EMPLOYEE, day, plan(day), params(), records, ordered_marks=ordered_marks,
+        authorized_intervals=((row.authorized_from, row.authorized_to),))
+    poisoned_events = tuple(
+        event.model_copy(update={'late_seconds': 218 * 60})
+        if event.expected.kind is EventKind.MORNING_ENTRY else event
+        for event in evaluation.events)
+    poisoned = evaluation.model_copy(update={
+        'events': poisoned_events, 'late_seconds': 218 * 60, 'late_minutes': 218})
+    result = apply_exit_authorizations(poisoned, [row], authorization_aware=True)
+    assert result.late_minutes == 0
 
 
 def test_apply_exit_ignores_stale_late_on_covered_return_before_anchor():
