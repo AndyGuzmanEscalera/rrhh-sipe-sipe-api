@@ -22,6 +22,66 @@ from tests.test_history import parameters
 
 
 @pytest.mark.parametrize('ordered_marks', [False, True])
+def test_meeting_return_with_shift_assignment_not_special_schedule(
+        client, db, factory, tmp_path, monkeypatch, ordered_marks):
+    """E2E: turno asignado + papeleta (sin jornada institucional) — caso producción 07/12/2026."""
+    from app.core.config import get_settings
+    from app.biometric.models import Coverage
+    from app.reports.service import ReportService
+    from tests.conftest import FakeCorrespondencia
+
+    monkeypatch.setenv('ATTENDANCE_ORDERED_MARKS', str(ordered_marks).lower())
+    get_settings.cache_clear()
+    try:
+        day = date(2026, 12, 7)
+        ensure_device(db, 'test-clock')
+        db.add(EmployeeLink(device_id='test-clock', biometric_user_id='007',
+                            funcionario_id_external=EMPLOYEE))
+        shift = Shift(name='Administrativo partido', valid_from=day, windows={
+            'morning_entry': ['07:00', '10:00'], 'morning_exit': ['11:00', '13:00'],
+            'afternoon_entry': ['13:20', '15:00'], 'final_exit': ['17:00', '19:00'],
+        })
+        db.add(shift)
+        db.flush()
+        db.add(Assignment(funcionario_id_external=EMPLOYEE, shift_id=shift.id, valid_from=day))
+        db.add(parameters(day, None, 0))
+        for sequence, start_hour, end_hour, entry, exit_kind in [
+            (1, 8, 12, 'morning_entry', 'morning_exit'),
+            (2, 14, 18, 'afternoon_entry', 'final_exit'),
+        ]:
+            db.add(Segment(shift_id=shift.id, sequence=sequence, valid_from=day,
+                           start_time=time(start_hour), end_time=time(end_hour),
+                           entry_kind=entry, exit_kind=exit_kind,
+                           schedule_name='Administrativo partido'))
+        stamps = ('11:13', '12:09', '12:55', '18:20')
+        persist_records(db, 'test-clock', [
+            dict(user_id='007', timestamp=f'{day.isoformat()}T{stamp}:00',
+                 status=89, punch=255, uid=index)
+            for index, stamp in enumerate(stamps)
+        ])
+        db.add(Coverage(device_id='test-clock', date=day, status='COMPLETE',
+                        records_count=len(stamps), attempt_count=1))
+        db.commit()
+        save_exit_authorization(
+            db, EMPLOYEE, day, datetime.combine(day, time(8)),
+            datetime.combine(day, time(11, 30)), 'work_commission',
+            'hours', 'REUNION', 'REG-0712', ACTOR)
+
+        period = {'date_from': day.isoformat(), 'date_to': day.isoformat()}
+        response = client.get(f'/rrhh/attendance/employees/{EMPLOYEE}/report', params=period)
+        assert response.status_code == 200, response.text
+        result = response.json()['days'][0]
+        assert result['late_minutes'] == 0
+        assert result['status'] == 'JUSTIFIED'
+        report = ReportService(db, FakeCorrespondencia()).report_range(EMPLOYEE, day, day)
+        evaluated = report.days[0]
+        assert evaluated.late_minutes == 0
+        assert evaluated.status.value == 'JUSTIFIED'
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.mark.parametrize('ordered_marks', [False, True])
 def test_meeting_return_is_consistent_in_reports(client, db, factory, tmp_path, monkeypatch, ordered_marks):
     from app.core.config import get_settings
     from app.dashboard.service import _aggregate_attendance

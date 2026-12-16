@@ -122,6 +122,40 @@ def test_night_shift_authorization_on_attendance_date():
     assert adjusted.exit_authorization is not None
 
 
+def test_apply_exit_zeros_late_without_evaluate_intervals_legacy():
+    """Regresión P0: papeleta activa debe anular atraso de retorno aunque evaluate_day no recibiera intervalos."""
+    day = date(2026, 12, 7)
+    row = _auth('08:00:00', '11:30:00', reason='Comisión de trabajo', day=day)
+    row.detail = 'REUNION'
+    records = marks('11:13:00', '12:09:00', '12:55:00', '18:20:00', day=day)
+    evaluation = evaluate_day(
+        EMPLOYEE, day, plan(day), params(morning_entry_tolerance=0), records,
+        ordered_marks=False)
+    assert (evaluation.late_minutes or 0) > 0
+    result = apply_exit_authorizations(evaluation, [row], authorization_aware=True)
+    assert result.late_minutes == 0
+    assert result.status is DayStatus.JUSTIFIED
+    assert 'REUNION' in (result.justification_observation or '')
+
+
+def test_apply_exit_ignores_stale_late_on_covered_return_before_anchor():
+    day = date(2026, 12, 7)
+    row = _auth('08:00:00', '11:30:00', day=day)
+    records = marks('11:13:00', '12:09:00', '12:55:00', '18:20:00', day=day)
+    evaluation = evaluate_day(
+        EMPLOYEE, day, plan(day), params(morning_entry_tolerance=0), records,
+        ordered_marks=True,
+        authorized_intervals=((row.authorized_from, row.authorized_to),))
+    poisoned_events = tuple(
+        event.model_copy(update={'late_seconds': 218 * 60})
+        if event.expected.kind is EventKind.MORNING_ENTRY else event
+        for event in evaluation.events)
+    poisoned = evaluation.model_copy(update={
+        'events': poisoned_events, 'late_seconds': 218 * 60, 'late_minutes': 218})
+    result = apply_exit_authorizations(poisoned, [row], authorization_aware=True)
+    assert result.late_minutes == 0
+
+
 def test_inactive_exit_authorization_does_not_affect_calculation():
     day = date(2026, 12, 7)
     active = _auth('08:00:00', '11:30:00', reason='Vigente', day=day)
