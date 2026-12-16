@@ -11,7 +11,17 @@
 
 **Esperado:** ingreso 11:13 dentro del autorizado → `late_minutes = 0`, estado coherente con papeleta (p. ej. JUSTIFICADO).
 
-## Causa raíz
+## Origen de los 218 minutos (diagnóstico)
+
+| Componente | Minutos | Origen |
+|------------|---------|--------|
+| Atraso legado sin ancla | **188** | Retorno 11:13 medido contra entrada 08:00 (sin `authorized_intervals` en evaluación o papeleta no cargada). |
+| Ausencia matutina residual | **30** | Hueco 08:00–11:13 no cubierto en trayectoria ordered/apply anterior. |
+| **Total confundido en UAT** | **218** | Suma o visualización de penalizaciones; el campo correcto `late_minutes` debe quedar en **0** con papeleta activa. |
+
+Evento responsable del atraso bruto: **`morning_entry`** (marca 11:13).
+
+## Causa raíz (código)
 
 En `app/attendance/exit_authorization_eval.py`, con `authorization_aware=True` (ruta usada por `ReportService`):
 
