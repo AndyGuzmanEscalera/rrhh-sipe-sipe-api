@@ -122,6 +122,23 @@ def test_night_shift_authorization_on_attendance_date():
     assert adjusted.exit_authorization is not None
 
 
+def test_inactive_exit_authorization_does_not_affect_calculation():
+    day = date(2026, 12, 7)
+    active = _auth('08:00:00', '11:30:00', reason='Vigente', day=day)
+    inactive = _auth('08:00:00', '11:30:00', reason='Anulada', day=day)
+    inactive.is_active = False
+    records = marks('11:13:00', '12:09:00', '12:55:00', '18:20:00', day=day)
+    base = evaluate_day(
+        EMPLOYEE, day, plan(day), params(morning_entry_tolerance=0), records,
+        ordered_marks=True,
+        authorized_intervals=((active.authorized_from, active.authorized_to),))
+    with_active = apply_exit_authorizations(base, [active], authorization_aware=True)
+    with_inactive = apply_exit_authorizations(base, [inactive], authorization_aware=True)
+    assert with_active.late_minutes == 0
+    assert with_inactive.late_minutes == base.late_minutes
+    assert not with_inactive.exit_authorizations
+
+
 def test_multiple_exit_authorizations_merge_presence():
     day = evaluate(('08:00:00', '18:00:00'))
     first = _auth('09:00:00', '10:00:00', reason='Tramite 1')

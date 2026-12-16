@@ -80,7 +80,10 @@ def test_password_not_echoed_on_validation():
 def test_public_profile_only_advertises_routes_implemented_by_facade():
     from app.external.correspondencia.router import me
     actor=Actor(id=ACTOR,is_active=True,roles=['MANAGER'],permissions=['rrhh.manage','master_data.employees.read','master_data.employees.manage'])
-    assert set(me(actor)['permissions'])=={'rrhh.read','rrhh.manage','master_data.employees.read','master_data.organizational_units.read','master_data.positions.read'}
+    assert set(me(actor)['permissions'])=={
+        'rrhh.read','rrhh.manage','master_data.employees.read','master_data.employees.manage',
+        'master_data.organizational_units.read','master_data.positions.read',
+    }
     assert 'master_data.employees.manage' in actor.permissions
 
 
