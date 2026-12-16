@@ -162,4 +162,5 @@ Unitarios sin BD: `python -m pytest tests/test_biometric_dedup_unit.py -q`
 
 ## SHA / release
 
-Actualizar tras commit en `develop` y `prepare_deploy.py` en repo deploy (`qa-<SHA12>`).
+- API `develop`: `bfab6e3df9578498be9d39f62e37b37a520338c8`
+- Deploy preparado: `qa-bfab6e3df957` (`release.json` en `rrhh_sipe_sipe_api_deploy`)
