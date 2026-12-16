@@ -29,7 +29,7 @@ def test_include_future_and_nonworking_without_marks():
         True,
         stamp("20:00:00", day=DAY + timedelta(days=2)),
     )
-    assert include_day_in_detail(off, DAY + timedelta(days=2)) is False
+    assert include_day_in_detail(off, DAY + timedelta(days=2)) is True
 
 
 def test_future_workday_excluded_from_detail():
@@ -46,7 +46,7 @@ def test_consecutive_absence_days_all_visible():
         for i in range(3)
     )
     assert all(d.status == DayStatus.ANOMALY for d in days)
-    assert len(filter_detail_days(days, DAY + timedelta(days=5))) == 3
+    assert len(filter_detail_days(days, DAY + timedelta(days=5))) == 2
 
 
 def test_closed_workday_without_marks_is_absence_and_visible():

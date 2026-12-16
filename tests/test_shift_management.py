@@ -15,16 +15,14 @@ SPECIALS = '/rrhh/attendance/special-schedules'
 TODAY = date(2026, 7, 6)
 NEXT = date(2026, 7, 7)
 BLOCK = {'entry_time': '08:00', 'exit_time': '18:00', 'entry_tolerance': 5}
-WEEKDAYS = [1, 2, 3, 4, 5]
 
 
 def test_catalog_assignments_revision_dates_and_audit(client, monkeypatch):
     monkeypatch.setattr('app.shifts.management.local_today', lambda: TODAY)
-    single = client.post(SHIFTS, json={'name': 'Continuo', 'blocks': [BLOCK], 'working_weekdays': WEEKDAYS})
+    single = client.post(SHIFTS, json={'name': 'Continuo', 'blocks': [BLOCK]})
     assert single.status_code == 201, single.text
     single_id = single.json()['id']
-    split_payload = {'name': 'Administrativo', 'description': 'Atención al público', 'working_weekdays': WEEKDAYS,
-                     'blocks': [
+    split_payload = {'name': 'Administrativo', 'description': 'Atención al público', 'blocks': [
         {**BLOCK, 'exit_time': '12:00'},
         {'entry_time': '14:00', 'exit_time': '18:00', 'entry_tolerance': 3},
     ]}
@@ -35,13 +33,12 @@ def test_catalog_assignments_revision_dates_and_audit(client, monkeypatch):
     assert len(client.get(SHIFTS, params={'q': 'PÚBLICO'}).json()) == 1
     for invalid in ({**BLOCK, 'entry_tolerance': -1}, {**BLOCK, 'entry_tolerance': 1.5},
                     {**BLOCK, 'exit_tolerance': 5}, {**BLOCK, 'exit_time': '07:00'}):
-        assert client.post(SHIFTS, json={'name': 'Inválido', 'blocks': [invalid],
-                                        'working_weekdays': WEEKDAYS}).status_code == 422
+        assert client.post(SHIFTS, json={'name': 'Inválido', 'blocks': [invalid]}).status_code == 422
     assert client.post(SHIFTS, json={**split_payload, 'blocks': [BLOCK, *split_payload['blocks'][1:]]}).status_code == 422
 
     assert client.put(ASSIGNMENT, json={'shift_id': single_id}).status_code == 200
     assert client.get(SHIFTS, params={'q': 'continuo'}).json()[0]['assigned_count'] == 1
-    renamed = client.put(f'{SHIFTS}/{single_id}', json={'name': 'Continuo revisado', 'working_weekdays': WEEKDAYS,
+    renamed = client.put(f'{SHIFTS}/{single_id}', json={'name': 'Continuo revisado',
                          'blocks': [{**BLOCK, 'entry_time': '09:00'}]})
     assert renamed.status_code == 200, renamed.text
     assert renamed.json()['schedule_effective_from'] == NEXT.isoformat()
@@ -96,7 +93,7 @@ def test_report_uses_calendar_and_keeps_unassigned_raw_and_exclusions(client, db
     assert len(unassigned['original_records']) == 3
     assert unassigned['reason'] == 'missing_shift_assignment'
 
-    shift = client.post(SHIFTS, json={'name': 'Continuo', 'blocks': [BLOCK], 'working_weekdays': WEEKDAYS}).json()
+    shift = client.post(SHIFTS, json={'name': 'Continuo', 'blocks': [BLOCK]}).json()
     assert client.put(ASSIGNMENT, json={'shift_id': shift['id']}).status_code == 200
     normal = load()
     assert normal['schedule']['name'] == 'Continuo'
