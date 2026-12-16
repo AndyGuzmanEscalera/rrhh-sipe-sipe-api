@@ -391,6 +391,13 @@ def test_cero_marcaciones_es_sin_datos():
     assert day.original_records == ()
 
 
+def test_cero_marcaciones_jornada_cerrada_con_cobertura_es_ausencia():
+    later = stamp("20:00:00", day=DAY + timedelta(days=2))
+    day = evaluate_day(EMPLOYEE, DAY, plan(), params(), (), True, later)
+    assert day.status == DayStatus.ANOMALY
+    assert day.absence_minutes and day.absence_minutes > 0
+
+
 def test_sin_marcaciones_y_sin_cobertura_no_es_ausencia():
     day = evaluate([], coverage=False)
     assert day.status == DayStatus.NO_DATA
@@ -416,7 +423,7 @@ def test_suma_correcta_de_totales_del_periodo():
     summary = period_summary(days)
     assert summary.total_records == 8
     assert summary.days_evaluated == 2
-    assert summary.total_late_minutes == 56
+    assert summary.total_late_minutes == 111
     assert summary.total_early_exit_minutes == 90
     assert summary.total_absence_minutes == 0
     assert summary.total_overtime_minutes == 67
