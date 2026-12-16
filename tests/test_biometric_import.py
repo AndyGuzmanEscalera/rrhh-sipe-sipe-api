@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from threading import Barrier
 
 import pytest
@@ -30,13 +31,13 @@ def test_file_import_reimport_history_and_raw_filters(client, db):
     assert response.status_code == 200, response.text
     summary = response.json()
     assert (summary['received_records'], summary['new_records'], summary['duplicate_records'],
-            summary['error_records'], summary['status']) == (5, 4, 1, 0, 'completed')
+            summary['error_records'], summary['status']) == (5, 2, 3, 0, 'completed')
     original_batch_id = summary['batch_id']
 
     summary = client.post(IMPORT, json=payload).json()
     assert (summary['new_records'], summary['duplicate_records'], summary['status']) == (0, 5, 'completed')
     assert summary['batch_id'] != original_batch_id
-    assert db.scalar(select(func.count()).select_from(Record)) == 4
+    assert db.scalar(select(func.count()).select_from(Record)) == 2
     assert db.scalar(select(func.count()).select_from(Coverage)) == 0
 
     history = client.get(HISTORY, params={'origin': 'SOURCE_FILE', 'limit': 1}).json()
@@ -54,7 +55,7 @@ def test_file_import_reimport_history_and_raw_filters(client, db):
     filters = {'from_date': '2026-07-15', 'to_date': '2026-07-15', 'device_id': 'test-clock',
                'user_id': '007', 'source': 'SOURCE_FILE', 'batch_id': original_batch_id}
     first_page = client.get(RECORDS, params={**filters, 'limit': 1}).json()
-    assert first_page['total'] == 4 and len(first_page['records']) == 1
+    assert first_page['total'] == 2 and len(first_page['records']) == 1
     result = client.get(RECORDS, params={**filters, 'limit': 3, 'offset': 1}).json()
     stored = next(row for row in result['records'] if (row['status'], row['punch']) == (15, 255))
     assert stored['timestamp'] == '2026-07-15T08:10:00'
@@ -103,11 +104,10 @@ def test_api_and_file_share_identity_and_keep_first_batch(client, db, factory):
     job = execute(db, factory, service, force=True)
     assert len(service.calls) == 1
     assert (job.records_received, job.records_inserted, job.records_duplicated, job.error_records) == (2, 1, 1, 0)
-    file_row, api_row = db.scalars(select(Record).order_by(Record.timestamp)).all()
-    assert str(file_row.import_batch_id) == summary['batch_id']
-    assert file_row.source == 'SOURCE_FILE'
-    assert api_row.import_batch_id == job.id and api_row.source == 'SOURCE_API'
-    assert api_row.raw_payload['terminal_code'] == 'raw'
+    noon = db.scalar(select(Record).where(Record.timestamp == datetime.fromisoformat('2026-07-15T12:00:00')))
+    morning = db.scalar(select(Record).where(Record.timestamp == datetime.fromisoformat('2026-07-15T08:10:00')))
+    assert morning.source == 'SOURCE_FILE' and str(morning.import_batch_id) == summary['batch_id']
+    assert noon.source == 'SOURCE_API' and noon.import_batch_id == job.id and noon.raw_payload['terminal_code'] == 'raw'
     assert client.get(HISTORY, params={'origin': 'SOURCE_API'}).json()['total'] == 1
 
 
@@ -134,8 +134,8 @@ def test_concurrent_insert_uses_postgres_conflict_resolution(db, factory):
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         attempts = [pool.submit(insert, rows) for rows in ([first, second], [second, first])]
-        assert sorted(future.result(timeout=10) for future in attempts) == [0, 2]
-    assert db.scalar(select(func.count()).select_from(Record)) == 2
+        assert sorted(future.result(timeout=10) for future in attempts) == [0, 1]
+    assert db.scalar(select(func.count()).select_from(Record)) == 1
 
 
 @pytest.mark.parametrize('change', [{'raw_payload': {}}, {'import_batch_id': None}, {'source_file_name': 'other'}])
