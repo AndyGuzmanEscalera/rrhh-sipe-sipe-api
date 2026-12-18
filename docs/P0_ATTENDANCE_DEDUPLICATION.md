@@ -1,5 +1,9 @@
 # P0 — Deduplicación global y saneamiento de marcaciones biométricas
 
+**Procedimiento operativo SERVITHOR (respaldo municipal, contenedor operativo temporal, sin
+`BIOMETRIC_INGEST_FROZEN` en backend antiguo, orden migrate/validate):** ver en el repositorio deploy
+`docs/P0_ATTENDANCE_DEDUPLICATION_SERVITHOR.md`.
+
 ## Causa raíz
 
 - `record_id = SHA256(device_id, user_id, timestamp, status, punch)` — el mismo segundo lógico con distinto punch/status generaba otro hash.

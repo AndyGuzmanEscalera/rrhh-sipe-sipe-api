@@ -60,5 +60,30 @@ def test_dedupe_keeps_excluded_mark_and_canonical_active():
         source='SOURCE_API',
         funcionario_id=None,
     )
-    result = dedupe_report_rows((excluded, active_dup), preserved_record_ids=frozenset({'excluded'}))
+    inactive = SimpleNamespace(is_active=False)
+    result = dedupe_report_rows(
+        (excluded, active_dup),
+        activations={'excluded': inactive},
+    )
     assert {row.record_id for row in result} == {'excluded', 'api'}
+
+
+def test_dedupe_collapses_two_active_candidates_same_second():
+    first = SimpleNamespace(
+        user_id='007',
+        timestamp=datetime(2026, 7, 15, 8, 10, 0),
+        record_id='a',
+        source='SOURCE_FILE',
+        funcionario_id=None,
+    )
+    second = SimpleNamespace(
+        user_id='007',
+        timestamp=datetime(2026, 7, 15, 8, 10, 0),
+        record_id='b',
+        source='SOURCE_API',
+        funcionario_id=None,
+    )
+    active = SimpleNamespace(is_active=True)
+    result = dedupe_report_rows((first, second), activations={'a': active, 'b': active})
+    assert len(result) == 1
+    assert result[0].record_id == 'b'

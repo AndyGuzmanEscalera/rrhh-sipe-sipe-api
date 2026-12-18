@@ -156,6 +156,29 @@ def test_migration_0014_unique_indexes_apply_on_clean_data(db):
     command.upgrade(cfg, 'head')
 
 
+def test_report_evaluation_uses_single_active_mark_per_second(db):
+    from app.attendance.record_activations import set_record_activation_state
+    from app.attendance.service import AttendanceService
+    from tests.conftest import FakeCorrespondencia
+
+    ensure_device(db, 'test-clock')
+    insert_raw(db, 'test-clock', validate_rows([record()], 'test-clock')[0], 'SOURCE_FILE')
+    insert_raw(db, 'test-clock', validate_rows([{**record(), 'punch': 254}], 'test-clock')[0], 'SOURCE_API')
+    db.commit()
+    rows = db.scalars(select(Record)).all()
+    assert len(rows) == 2
+    set_record_activation_state(db, rows[0].record_id, is_active=False, reason='dup', actor_id=ACTOR)
+    db.commit()
+    repo = AttendanceRepository(db)
+    period = EvaluationPeriod(start_date=date(2026, 7, 15), end_exclusive=date(2026, 7, 16))
+    loaded = repo.records(ACTOR, period, document_number='007')
+    service = AttendanceService(db, FakeCorrespondencia())
+    active, excluded = service._apply_activation_states(loaded)
+    assert len(excluded) == 1
+    assert len(active) == 1
+    assert len(loaded) == 2
+
+
 def test_deduplicate_script_dry_run_no_writes(db):
     ensure_device(db, 'test-clock')
     rows, _ = validate_rows([record(), {**record(), 'punch': 254}], 'test-clock')
