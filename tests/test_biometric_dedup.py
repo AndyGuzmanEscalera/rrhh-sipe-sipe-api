@@ -144,7 +144,7 @@ def test_ingest_frozen_blocks_import_and_sync(client, db, monkeypatch):
     monkeypatch.delenv('BIOMETRIC_INGEST_FROZEN', raising=False)
 
 
-def test_migration_0014_unique_indexes_apply_on_clean_data(db):
+def test_alembic_head_upgrades_without_0014(db):
     from alembic import command
     from alembic.config import Config
 
@@ -179,7 +179,7 @@ def test_report_evaluation_uses_single_active_mark_per_second(db):
     assert len(loaded) == 2
 
 
-def test_deduplicate_script_dry_run_no_writes(db):
+def test_deduplicate_script_report_only(db):
     ensure_device(db, 'test-clock')
     rows, _ = validate_rows([record(), {**record(), 'punch': 254}], 'test-clock')
     insert_raw(db, 'test-clock', rows, 'SOURCE_API')
@@ -188,6 +188,7 @@ def test_deduplicate_script_dry_run_no_writes(db):
 
     planned, skipped = plan(db)
     assert len(planned) == 1 and db.scalar(select(func.count()).select_from(Record)) == 2
+    assert planned[0]['note']
 
 
 @pytest.mark.performance
