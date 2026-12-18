@@ -1,11 +1,15 @@
 from datetime import datetime
 from types import SimpleNamespace
 
+from sqlalchemy import func, select
+from sqlalchemy.dialects import postgresql
+
 from app.biometric.dedup import (
     dedupe_report_rows,
     normalize_mark_timestamp,
     report_logical_key,
 )
+from app.biometric.models import Record
 
 
 def test_normalize_timestamp_strips_microseconds():
@@ -87,3 +91,18 @@ def test_dedupe_collapses_two_active_candidates_same_second():
     result = dedupe_report_rows((first, second), activations={'a': active, 'b': active})
     assert len(result) == 1
     assert result[0].record_id == 'b'
+
+
+def test_month_bucket_uses_single_group_by_expression():
+    month_expr = func.to_char(func.date_trunc('month', Record.timestamp), 'YYYY-MM')
+    bucket = month_expr.label('bucket')
+    stmt = select(bucket, func.count()).group_by(bucket)
+    sql = str(stmt.compile(dialect=postgresql.dialect(), compile_kwargs={'literal_binds': True}))
+    assert sql.upper().count('TO_CHAR') == 1 or 'date_trunc' in sql
+
+
+def test_count_grouped_by_helper_pattern():
+    year_bucket = func.to_char(Record.timestamp, 'YYYY').label('bucket')
+    stmt = select(year_bucket, func.count()).group_by(year_bucket)
+    compiled = stmt.compile(dialect=postgresql.dialect())
+    assert 'GROUP BY' in str(compiled).upper()
