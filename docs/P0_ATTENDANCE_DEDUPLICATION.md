@@ -179,5 +179,5 @@ Unitarios sin BD: `python -m pytest tests/test_biometric_dedup_unit.py -q`
 
 ## SHA / release
 
-- API `develop`: `a9950c3d874b681f3e11fafeefcca4b675d2127a`
-- Deploy preparado: `qa-a9950c3d874b` (`release.json` en `rrhh_sipe_sipe_api_deploy`)
+- API `develop`: `904fb8214dea8ca501391c97c7b1bca69e0f6fba`
+- Deploy preparado: `qa-904fb8214dea` (`release.json` en `rrhh_sipe_sipe_api_deploy`)
