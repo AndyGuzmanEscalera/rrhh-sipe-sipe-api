@@ -149,16 +149,29 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "$BASE/health"
 
 ---
 
-## Pruebas locales
+## Pruebas locales (PostgreSQL 5433)
 
-```powershell
-# Docker Desktop encendido:
-powershell -File scripts/start_test_postgres.ps1
-$env:RRHH_TEST_DATABASE_URL='postgresql+psycopg://rrhh_test:secret@127.0.0.1:55449/rrhh_api_test_dedup'
-powershell -File scripts/test_local.ps1
-# o focalizado:
-python -m pytest tests/test_biometric_dedup.py tests/test_biometric_import.py tests/test_sync.py -q
-```
+1. **Credencial admin** (no versionada; no imprimir en logs):
+
+   ```powershell
+   # Rol con CREATEDB en la instancia que escucha 127.0.0.1:5433 (p. ej. postgres o sipe_app)
+   $env:PGADMIN_URL = 'postgresql+psycopg://USUARIO:CONTRASEÑA@127.0.0.1:5433/postgres'
+   python scripts/_provision_test_dedup_db.py
+   $env:RRHH_TEST_DATABASE_URL = 'postgresql+psycopg://rrhh_test:secret@127.0.0.1:5433/rrhh_api_test_dedup'
+   ```
+
+   Fuentes revisadas sin conectar: `c:\dev\sipe_sipe_gestion\.env` (`sipe_app` @ `localhost:5433`),
+   `rrhh_sipe_sipe_api_deploy\.env.local` (`rrhh` — pensado para Docker, no validó en el servicio nativo 5433).
+
+2. **Batería**:
+
+   ```powershell
+   powershell -File scripts/test_local.ps1
+   # o focalizado P0:
+   python -m pytest tests/test_biometric_dedup.py tests/test_biometric_import.py tests/test_sync.py `
+     tests/test_exit_authorizations.py tests/test_mark_justification_eval.py `
+     tests/test_mark_justification_integration.py tests/test_special_schedules.py -q
+   ```
 
 Unitarios sin BD: `python -m pytest tests/test_biometric_dedup_unit.py -q`
 
